@@ -22,7 +22,7 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Max Match Fitness | discovery | Verify condition, sharpness and jadedness before exposing writes | P+0x258/+0x25a/+0x25c |
 | Destroy | todo | Morale 1 and condition drained (P+0x258 low), verified fields only | UI "demoralize and drain condition" |
 | Freeze Player | todo | Server-side job that re-writes chosen verified fields every ~1.5 s while enabled. Stops on detach or identity mismatch. | `PlayerFreezerService`, 1.5 s timer |
-| Remove Unhappiness | unavailable live | FM26 has a native action that uses its game context. A safe way to invoke it and verify the effect is still unconfirmed. | `RemovePlayerUnhappiness` |
+| Remove Unhappiness | unavailable live | The FM Studio contract edits left the in-game happiness score unchanged through a day tick and reload. FM26’s native action requires game context. Its writable source remains unconfirmed. | `RemovePlayerUnhappiness` |
 | Remove Ban & Suspensions | todo | Scalar-only zeroing of ban record fields (+0x16 u16, +0x18/+0x1a/+0x1c/+0x1d). Their removal of the record from the list is **blocked**. | `ClearPlayerBansAndSuspensions` |
 | Trained at Club (HGC) / Trained at Nation (HGN) | opt-in | Mastantuono’s club and nation records showed Fully Eligible after reload. A full list requires the approved remote allocation. Registration enforcement and later resizing remain unverified. | `EnsureHomeGrownStatus` |
 | Register for UEFA | todo | Map per-player continental registration. We only have the manager bypass bit 0x100 today. | `RegisterPlayerForUefa` |

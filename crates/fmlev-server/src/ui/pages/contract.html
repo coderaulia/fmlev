@@ -81,7 +81,7 @@
           <p class="hint">
             Release a player as a free agent or move a contracted player to another club. The destination first team
             needs a spare slot. Each action asks for confirmation. Keep a backup save.
-            Free-agent signing, loan recall, new loans and pending-transfer scheduling are unavailable.
+            Free-agent signing, instant loan recall, new loans and pending-transfer scheduling are unavailable.
           </p>
           <div class="transfer-required" role="note">
             <b>Required for Move</b> — target club * (pick it by name), yearly wage *, expiry year *.
@@ -113,6 +113,34 @@
           </div>
           <p id="transfer-missing-note" class="unverified-note"></p>
           <p class="unverified-note">Move uses the target club's first team and replaces the player's current wage and expiry. Enter the yearly wage in raw GBP. The game stores it as a weekly amount. A move fee debits the buying club's balance and credits the selling club's balance.</p>
+        </div>
+      </div>
+
+      <div class="panel" id="player-loan-card">
+        <div class="panel-head"><span>Active loan</span></div>
+        <div class="panel-body">
+          <p class="hint">Schedule an earlier end for an existing loan. FM26 returns the player when it processes that date.</p>
+          <div class="transfer-group">
+            <button class="btn btn-sm" onclick="loadPlayerLoan()">Read active loan</button>
+            <label for="player-loan-end">New end date</label>
+            <input class="form-control" id="player-loan-end" type="date" disabled>
+            <button class="btn btn-sm" id="player-loan-apply" onclick="schedulePlayerLoanReturn()" disabled>Schedule return</button>
+          </div>
+          <p id="player-loan-status" class="unverified-note" aria-live="polite">Read the selected player's loan.</p>
+        </div>
+      </div>
+
+      <div class="panel" id="player-promises-card">
+        <div class="panel-head"><span>Active promises</span></div>
+        <div class="panel-body">
+          <p class="hint">Open Squad → Promises in FM26, then read the selected player here. You can extend a matched loan-move promise deadline.</p>
+          <div class="transfer-group">
+            <button class="btn btn-sm" onclick="loadPlayerPromise()">Read promise</button>
+            <label for="player-promise-end">New deadline</label>
+            <input class="form-control" id="player-promise-end" type="date" disabled>
+            <button class="btn btn-sm" id="player-promise-apply" onclick="extendPlayerPromise()" disabled>Extend deadline</button>
+          </div>
+          <p id="player-promise-status" class="unverified-note" aria-live="polite">Read the selected player's active promise.</p>
         </div>
       </div>
 

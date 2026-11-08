@@ -3,8 +3,9 @@
 ## Current editor status (2026-11-08)
 
 - Player Quick Tools has a guarded morale editor. Player Contract supports wage, expiry, squad status and an existing release clause. Mastantuono’s trial survived a day tick and reload.
-- Live Heal and Heal Squad are unavailable. The tested player preset had returned success without changing either target. The offline demonstrations remain available. Promises and injuries have no supported live writer.
-- Move and Terminate remain available with confirmation. Move requires a destination with a spare squad slot. Free-agent signing, player-loan creation and recall, and pending-transfer acceleration return 501. Player and Club transfer deals show recorded join dates and support opt-in headline fee edits. Payment on an accepted transfer remains unverified.
+- Live Heal and Heal Squad are unavailable. The tested player preset had returned success without changing either target. The offline demonstrations remain available. Happiness, clearing promises and injuries have no supported live writer.
+- Move and Terminate remain available with confirmation. Move requires a destination with a spare squad slot. Free-agent signing, player-loan creation, immediate recall and pending-transfer acceleration return 501. Player and Club transfer deals show recorded join dates and support opt-in headline fee edits. Payment on an accepted transfer remains unverified.
+- Player → Contract can shorten a supported active loan and extend a supported loan-move promise. FM26 processes loan returns on the new date. Open Squad → Promises in FM26 before reading the promise. Other loan layouts and promise types remain unavailable.
 - Staff attributes, wage and expiry use opt-in and the Save bar. Pintus’s Fitness, wage and expiry survived reload. Club balance and transfer budget use their own editor. Loan repayment, sponsor annual value and objective importance use opt-in Apply and matched FM26 after reload.
 - The native competition prize table uses opt-in Apply. The Premier League’s £56M first prize survived reload and appeared in Rules. The season-end payout remains unverified.
 - [Live QA log](../AGENTS.md#api-welfare-staff-club-and-prize-retest-2026-11-08-fm26-pid-98701)

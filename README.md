@@ -101,11 +101,12 @@ The table distinguishes native API capabilities from the guarded web editor. Opt
 
 | Area | What you can do live | Notes |
 | --- | --- | --- |
-| **Players** | Native attributes, positions and feet, CA/PA, birth date and morale | Edit morale in Quick Tools after reading it. Live fitness and sharpness edits are disabled after a failed live test. Happiness, promises and injuries have no supported writer. |
+| **Players** | Native attributes, positions and feet, CA/PA, birth date and morale | Edit morale in Quick Tools after reading it. Live fitness and sharpness edits are disabled after a failed live test. Happiness and injuries have no supported writer. |
 | **Contract extension** | Extend expiry by 1–10 years (`POST /api/player/contract/extend`) | Same date, later year; loaned-out players extend the parent contract; shows after the next day |
 | **Contract termination** | Confirm Terminate in Player → Contract, or call `POST /api/player/contract/terminate` | Earlier screen and day-tick tests passed. Standalone save/reload is unconfirmed. |
 | **Free-agent signing** | Unavailable in the editor. `POST /api/transfer/sign` returns 501. | Requires FM26 to create the contract. |
-| **Loan creation and recall** | Unavailable in the editor. `POST /api/transfer/loan` and `POST /api/player/loan/terminate` return 501. | The game must create new loan agreements. Recall still needs in-game verification. |
+| **Active player loans** | Read and shorten a supported loan in Player → Contract or with POST and PUT on `/api/player/loan`. | The game processes the return on the new date. Loan creation and immediate recall return 501. |
+| **Active promises** | Extend the deadline of a supported loan-move promise in Player → Contract or with POST and PUT on `/api/player/promises`. | Open Squad → Promises in FM26 before reading. Reopen after the game advances to see the new deadline. Clearing promises is unavailable. |
 | **Player transfers** | Move with a destination club, yearly wage and expiry. The optional raw-GBP fee moves between club balances. | The destination needs a spare slot. Save/reload and the optional fee still need a live test. Career history is outside this write path. |
 | **Transfer deals** | Read player and club deals. Edit the headline fee with opt-in. | Fee edits survived a tick and reload on a rejected offer. Settlement is unconfirmed. Join date and deal status stay read-only. Pending-transfer acceleration returns 501. |
 | **Display settings** | Currency, measurement (metric/imperial) and wage period (weekly/monthly/yearly) in the Settings tab (`GET/POST /api/settings`) | Display only, never writes game memory. Fixed approximate rate table (dated 2026-10-26), no live rates. Club wage budget / max wage stay raw (period unverified) |
@@ -130,7 +131,7 @@ The table distinguishes native API capabilities from the guarded web editor. Opt
 | **Reads** | Club, nation and competition overviews, FIFA ranking, reputation text | Screen-independent discovery via native records |
 
 **Remaining frontiers & limits**:
-1. **Player loans and welfare.** Loan creation and recall need a verified game-managed path. Fitness, sharpness, injuries and promises still need verified writers.
+1. **Player loans and welfare.** Loan creation and immediate recall need a verified game-managed path. Happiness, fitness, sharpness, injuries and clearing promises remain unavailable.
 2. **In-match simulation rules**: Dynamic stage registration caps are writable, but matchday in-play rules (substitutions count, bench slots, VAR toggles) reside in static competition rule blueprints.
 3. **Unmapped club & nation fields**: Club board patience and fan confidence remain unmapped. Nation tax rate, corruption index, languages, and FIFA world ranking points are unmapped.
 

@@ -377,7 +377,7 @@ impl NativePlayerRecord {
         }
     }
 
-    fn validate(&self, driver: &LinuxMemoryDriver) -> Result<()> {
+    pub(crate) fn validate(&self, driver: &LinuxMemoryDriver) -> Result<()> {
         if driver.pid() != self.pid {
             return Err(invalid(
                 "Native player handle belongs to a different process",

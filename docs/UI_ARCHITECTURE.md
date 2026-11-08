@@ -165,7 +165,7 @@ profile open in FM26, falling back to the selected or last-used member; the last
 of birth; Contract shows wage and expiry for staff with a contract, "no contract" otherwise, and keeps job and role
 unavailable. Role lists show native position
 familiarity, not a fabricated role-suitability score. Missing contract write capabilities fail closed.
-Terminate and Move ask for confirmation. Move requires a destination, a spare squad slot, yearly wage and expiry. Signing and loan recall are disabled. Player and Club deal editors use explicit Apply for the headline fee. Join dates are read-only. The morale editor reads the selected player before enabling Apply. Heal and Heal Squad are disabled when connected and omitted from the live compound preset.
+Terminate and Move ask for confirmation. Move requires a destination, a spare squad slot, yearly wage and expiry. Signing and immediate loan recall are disabled. The Contract tab can shorten a supported active loan and extend a supported loan-move promise. Each editor reads the selected player before enabling its date action. For promises, keep Squad → Promises open in FM26 while using the editor. Player and Club deal editors use explicit Apply for the headline fee. Join dates are read-only. The morale editor reads the selected player before enabling Apply. Heal and Heal Squad are disabled when connected and omitted from the live compound preset.
 
 Player contract terms and opt-in staff edits use the shared Save bar. Club money, club loan and sponsor amounts, board objectives and the native prize table have separate Apply controls. The cards identify which values were verified after reload and which effects remain unverified.
 

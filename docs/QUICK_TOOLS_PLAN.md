@@ -22,13 +22,13 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Max Match Fitness | discovery | Verify condition, sharpness and jadedness before exposing writes | P+0x258/+0x25a/+0x25c |
 | Destroy | todo | Morale 1 and condition drained (P+0x258 low), verified fields only | UI "demoralize and drain condition" |
 | Freeze Player | todo | Server-side job that re-writes chosen verified fields every ~1.5 s while enabled. Stops on detach or identity mismatch. | `PlayerFreezerService`, 1.5 s timer |
-| Remove Unhappiness | todo | Map first: their writes go to (P+0x330 -> obj)+0x5a / +0x5c = 100, +0x57 byte, and a list entry +0xc = 0. Happiness is still unmapped (see AGENTS "Promises: parked"). | `RemovePlayerUnhappiness` |
+| Remove Unhappiness | unavailable live | FM26 has a native action that uses its game context. A safe way to invoke it and verify the effect is still unconfirmed. | `RemovePlayerUnhappiness` |
 | Remove Ban & Suspensions | todo | Scalar-only zeroing of ban record fields (+0x16 u16, +0x18/+0x1a/+0x1c/+0x1d). Their removal of the record from the list is **blocked**. | `ClearPlayerBansAndSuspensions` |
 | Trained at Club (HGC) / Trained at Nation (HGN) | opt-in | Mastantuono’s club and nation records showed Fully Eligible after reload. A full list requires the approved remote allocation. Registration enforcement and later resizing remain unverified. | `EnsureHomeGrownStatus` |
 | Register for UEFA | todo | Map per-player continental registration. We only have the manager bypass bit 0x100 today. | `RegisterPlayerForUefa` |
 | Register (Domestic) | todo | Per-player domestic registration (lead: player +0x130 chain). Register Anytime opens the window only. | `RegisterPlayerForDomestic(Division)` |
 | Move to another club | partial | `/api/transfer/move`, checked in game; no fee/history records (see Career history notes). Long term: use deal objects (`native_deals`). | they edit deal objects |
-| Recall from Loan | unavailable live | `/api/player/loan/terminate` returns 501. The Contract button stays disabled. | `RecallPlayerFromLoan` |
+| Recall from Loan | unavailable live | `/api/player/loan/terminate` returns 501. The immediate recall button stays disabled. The Active loan editor can schedule an earlier return for supported loans. | `RecallPlayerFromLoan` |
 | Reload Values | done | Load from game | - |
 | Hidden attributes (Consistency, Dirtiness, Important Matches, Injury Proneness, Versatility) | check | Confirm they are in our 60-attribute editor and screen-verified | attribute tab |
 

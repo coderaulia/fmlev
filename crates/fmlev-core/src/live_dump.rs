@@ -125,6 +125,24 @@ pub fn dump_bound_properties_where(
     binding_subsystem: usize,
     keep: &dyn Fn(&str, &str) -> bool,
 ) -> Vec<BoundProperty> {
+    let mut out: Vec<_> = bound_values_where(driver, binding_subsystem, keep)
+        .into_iter()
+        .map(|(mut property, value)| {
+            property.value_class = class_name(driver, value).map(|(name, _)| name).unwrap_or_else(|| "?".into());
+            property.value = describe_value(driver, value, 0);
+            property
+        })
+        .collect();
+    out.sort_by(|a, b| (a.reference_type, a.reference_id, &a.property)
+        .cmp(&(b.reference_type, b.reference_id, &b.property)));
+    out
+}
+
+fn bound_values_where(
+    driver: &LinuxMemoryDriver,
+    binding_subsystem: usize,
+    keep: &dyn Fn(&str, &str) -> bool,
+) -> Vec<(BoundProperty, usize)> {
     let mut out = Vec::new();
     let (Ok(m_data), Ok(m_ctx)) = (
         driver.read_ptr(binding_subsystem + 0x78),
@@ -186,23 +204,78 @@ pub fn dump_bound_properties_where(
         }
         let d_obj = driver.read_ptr(data_items + 0x20 + key * 8).unwrap_or(0);
         let tv = driver.read_ptr(d_obj + 0x30).unwrap_or(0);
-        let value_class = class_name(driver, tv)
-            .map(|(n, _)| n)
-            .unwrap_or_else(|| "?".into());
-        out.push(BoundProperty {
+        out.push((BoundProperty {
             reference_class: ref_class,
             reference_type,
             reference_id,
             property,
-            value_class,
-            value: describe_value(driver, tv, 0),
-        });
+            value_class: String::new(),
+            value: String::new(),
+        }, tv));
     }
-    out.sort_by(|a, b| {
-        (a.reference_type, a.reference_id, &a.property)
-            .cmp(&(b.reference_type, b.reference_id, &b.property))
-    });
     out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ActivePromiseBinding {
+    pub manager_id: i32,
+    pub player_id: i32,
+    pub start: crate::search_index::GameDay,
+    pub end: crate::search_index::GameDay,
+    pub title: String,
+}
+
+pub(crate) fn read_active_promises(
+    session: &crate::session::LiveSession,
+) -> Option<Vec<ActivePromiseBinding>> {
+    let driver = &session.driver;
+    let subsystem = crate::context::inspector::resolve_binding_subsystem(session)?;
+    let mut result = Vec::new();
+    let mut lists = bound_values_where(driver, subsystem, &|class, property| {
+        class == "PersonReference" && property == "HumanActivePromisesMadeList"
+    });
+    // The list must be live and tied to one manager.
+    lists.sort_by_key(|(p, tv)| (p.reference_id, *tv));
+    lists.dedup_by_key(|(p, tv)| (p.reference_id, *tv));
+    let [(property, value)] = lists.as_slice() else { return None };
+    let DecodedTypedValue::Object(list) = read_typed_value(driver, *value)? else { return None };
+    let (class, ns) = class_name(driver, list)?;
+    if !class.starts_with("List`1") || ns != "System.Collections.Generic" { return None; }
+    let count = driver.read::<i32>(list + 0x18).ok()?;
+    if !(0..=256).contains(&count) { return None; }
+    let items = driver.read_ptr(list + 0x10).ok().filter(|p| valid_ptr(*p))?;
+    let capacity = driver.read::<usize>(items + 0x18).ok()?;
+    if count as usize > capacity { return None; }
+    for index in 0..count as usize {
+        let row = driver.read_ptr(items + 0x20 + index * 8).ok()?;
+        result.push(read_active_promise_row(driver, property.reference_id, row)?);
+    }
+    Some(result)
+}
+
+fn read_active_promise_row(
+    driver: &LinuxMemoryDriver, manager_id: i32, value: usize,
+) -> Option<ActivePromiseBinding> {
+    use crate::search_index::GameDay;
+    let DecodedTypedValue::Object(row) = read_typed_value(driver, value)? else { return None };
+    if class_name(driver, row)?.0 != "DynamicReference" { return None; }
+    let entries = driver.read_ptr(row + 0x18).ok().filter(|p| valid_ptr(*p))?;
+    let count = driver.read::<usize>(entries + 0x18).ok()?;
+    if count > 64 { return None; }
+    let (mut player, mut start, mut end, mut title) = (None, None, None, None);
+    for index in 0..count {
+        let slot = entries + 0x20 + index * 24;
+        let key = driver.read::<u32>(slot + 8).ok()?.to_be_bytes();
+        let value = driver.read_ptr(slot + 16).ok()?;
+        match (&key, read_typed_value(driver, value)) {
+            (b"ekSJ", Some(DecodedTypedValue::Reference { ref_type: 1, m_index, .. })) => player = Some(m_index),
+            (b"PcSd", Some(DecodedTypedValue::Signed(date))) => start = GameDay::from_binding(date),
+            (b"Pced", Some(DecodedTypedValue::Signed(date))) => end = GameDay::from_binding(date),
+            (b"qEjH", Some(DecodedTypedValue::String(text))) => title = Some(text),
+            _ => {}
+        }
+    }
+    Some(ActivePromiseBinding { manager_id, player_id: player?, start: start?, end: end?, title: title? })
 }
 
 /// The game's current date as the raw packed value of `GameReference.CurrentGameDate` (changes on every day

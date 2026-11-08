@@ -22,6 +22,8 @@
 
       if (!isSamePlayer) {
         clearPlayerMorale();
+        clearPlayerLoan();
+        clearPlayerPromise();
         if (typeof clearPlayerDeals === "function") clearPlayerDeals();
       }
       // Homegrown (trained at club / nation) is read once per player; failures leave it unavailable.

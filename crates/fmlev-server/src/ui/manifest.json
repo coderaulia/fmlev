@@ -56,6 +56,7 @@
     "js/pages/club-finance.js",
     "js/pages/club-debts.js",
     "js/pages/club-board.js",
+    "js/pages/club-squad-tools.js",
     "js/pages/club-deals.js",
     "js/pages/nation.js",
     "js/pages/competition.js",

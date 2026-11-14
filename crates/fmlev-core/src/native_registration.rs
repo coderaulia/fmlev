@@ -17,6 +17,10 @@ use crate::error::{CoreError, Result};
 pub const REGISTRATION_BIT: u32 = 0x100;
 pub const SQUAD_NUMBER_BIT: u32 = 0x200;
 pub const MANAGER_FLAGS_BITS: u32 = REGISTRATION_BIT | SQUAD_NUMBER_BIT;
+/// "Unsackable": bit 0 of the same manager dword (the low byte at +0x404). Lead from a community tool,
+/// which writes that byte to 1; NOT traced in game_plugin.dll and NOT checked in game. Only this bit is
+/// changed, so the registration bits and any other flag in the byte are kept.
+pub const UNSACKABLE_BIT: u32 = 0x01;
 const HUMAN_FLAGS: usize = 0x404;
 const HUMAN_VTABLE_RVA: usize = 0x44a_5238;
 const HUMAN_LIST_RVA: usize = 0x4e3_60f8;
@@ -239,9 +243,42 @@ pub fn set_squad_number_anytime(
     Ok(new_flags & SQUAD_NUMBER_BIT != 0)
 }
 
+fn unsackable_flags(flags: u32, enabled: bool) -> u32 {
+    if enabled { flags | UNSACKABLE_BIT } else { flags & !UNSACKABLE_BIT }
+}
+
+/// Reads the candidate unsackable bit of the validated human manager object. Read-only.
+pub fn read_unsackable(driver: &LinuxMemoryDriver) -> Result<bool> {
+    let human = human_object(driver, module_base(driver)?)?;
+    Ok(driver.read::<u32>(human + HUMAN_FLAGS)? & UNSACKABLE_BIT != 0)
+}
+
+/// EXPERIMENTAL: sets or clears the candidate unsackable bit (readback, rollback). Returns the new state.
+pub fn set_unsackable(driver: &LinuxMemoryDriver, enabled: bool) -> Result<bool> {
+    let human = human_object(driver, module_base(driver)?)?;
+    let flags = driver.read::<u32>(human + HUMAN_FLAGS)?;
+    let new_flags = unsackable_flags(flags, enabled);
+    if new_flags != flags {
+        driver.write(human + HUMAN_FLAGS, &new_flags)?;
+        if driver.read::<u32>(human + HUMAN_FLAGS)? != new_flags {
+            let _ = driver.write(human + HUMAN_FLAGS, &flags);
+            return Err(invalid("Unsackable flag readback mismatch; rolled back"));
+        }
+    }
+    Ok(new_flags & UNSACKABLE_BIT != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsackable_changes_only_its_own_bit() {
+        assert_eq!(unsackable_flags(0x300, true), 0x301);
+        assert_eq!(unsackable_flags(0x3ff, false), 0x3fe);
+        assert_eq!(unsackable_flags(0x301, true), 0x301);
+        assert_eq!(UNSACKABLE_BIT & MANAGER_FLAGS_BITS, 0);
+    }
 
     #[test]
     fn registration_bits_and_state_flags() {

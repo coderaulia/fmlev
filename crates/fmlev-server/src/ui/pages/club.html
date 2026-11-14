@@ -342,6 +342,28 @@
         </div>
       </div>
 
+      <!-- Squad tools (verified fields) and the experimental unsackable flag -->
+      <div id="squad-tools-card" class="card" data-live-editor="true" style="margin-top: 20px;">
+        <div style="font-weight: 800; font-size: 13px; margin-bottom: 6px;">Squad tools</div>
+        <p class="unverified-note">Applies to every player in this club's squad (found through a squad member's contract team), one checked write per player. Morale and contract expiry were checked in FM26 for single players; a whole-squad run has not been checked.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <button class="btn btn-sm btn-primary" onclick="applySquadTool('inspire')">Inspire squad (morale 20)</button>
+          <button class="btn btn-sm btn-danger" onclick="applySquadTool('destroy')">Destroy squad (morale 1)</button>
+          <label style="font-size: 11px;">Years <input id="squad-tools-years" type="number" min="1" max="10" value="3" class="form-control" style="width: 60px; display: inline-block; padding: 2px 6px;"></label>
+          <button class="btn btn-sm" onclick="applySquadTool('renew')">Renew squad contracts</button>
+          <span id="squad-tools-status" class="unverified-note"></span>
+        </div>
+        <div style="font-weight: 800; font-size: 13px; margin: 14px 0 6px;">Unsackable manager <span class="pill-badge badge-club">Experimental</span></div>
+        <p class="unverified-note">Candidate flag on your manager (bit 0 of the same setting Register Anytime uses). Unverified in game: it may do nothing.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <label style="font-size: 11px; cursor: pointer;"><input id="unsackable-experimental" type="checkbox" onchange="updateUnsackableButtons()"> Enable experimental unsackable flag</label>
+          <button class="btn btn-sm btn-ghost" onclick="loadUnsackable()">Read</button>
+          <button id="unsackable-on" class="btn btn-sm" disabled onclick="setUnsackable(true)">Set</button>
+          <button id="unsackable-off" class="btn btn-sm" disabled onclick="setUnsackable(false)">Clear</button>
+          <span id="unsackable-state" class="unverified-note">Not read</span>
+        </div>
+      </div>
+
       <!-- Board objectives and club status: opt-in writes -->
       <div id="board-card" class="card" data-live-editor="true" style="margin-top: 20px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">

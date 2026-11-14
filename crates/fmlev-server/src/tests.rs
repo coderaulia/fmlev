@@ -1197,3 +1197,31 @@ async fn homegrown_routes_gate_validate_and_need_a_game() {
     let detached = app.oneshot(json_post("/api/player/homegrown/set", r#"{"player_id":5,"club_current":true,"nation_id":3,"experimental":true}"#)).await.unwrap();
     assert_eq!(detached.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn squad_tools_and_unsackable_validate_and_gate() {
+    let state = ServerState::from_inner(Arc::new(RwLock::new(offline_app_state())));
+    let app = create_router(state);
+    // Bad bodies are refused before any game access.
+    for body in [
+        r#"{"club_id":0,"tool":"inspire"}"#,
+        r#"{"club_id":7,"tool":"heal"}"#,
+        r#"{"club_id":7,"tool":"renew"}"#,
+        r#"{"club_id":7,"tool":"renew","years":11}"#,
+        r#"{"club_id":7,"tool":"destroy","years":3}"#,
+        r#"{"club_id":7,"tool":"inspire","extra":1}"#,
+    ] {
+        let response = app.clone().oneshot(json_post("/api/club/squad-tool", body)).await.unwrap();
+        assert!(response.status().is_client_error(), "{body}");
+    }
+    // A valid body without a game is a 400, not a write.
+    let detached = app.clone().oneshot(json_post("/api/club/squad-tool", r#"{"club_id":7,"tool":"renew","years":3}"#)).await.unwrap();
+    assert_eq!(detached.status(), StatusCode::BAD_REQUEST);
+    // Unsackable: 501 without the opt-in, 400 detached with it, strict fields.
+    let gated = app.clone().oneshot(json_post("/api/manager/unsackable", r#"{"enabled":true}"#)).await.unwrap();
+    assert_eq!(gated.status(), StatusCode::NOT_IMPLEMENTED);
+    let opted = app.clone().oneshot(json_post("/api/manager/unsackable", r#"{"enabled":true,"experimental":true}"#)).await.unwrap();
+    assert_eq!(opted.status(), StatusCode::BAD_REQUEST);
+    let unknown = app.oneshot(json_post("/api/manager/unsackable", r#"{"enabled":true,"experimental":true,"x":1}"#)).await.unwrap();
+    assert!(unknown.status().is_client_error());
+}

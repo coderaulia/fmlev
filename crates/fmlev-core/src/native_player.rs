@@ -776,9 +776,15 @@ impl NativePlayerRecord {
     /// Raise every teammate (same contract team as this player, this player included) to the
     /// maximum morale. Each player is its own transaction; unreadable morale bytes are skipped.
     pub fn max_squad_morale(&self, driver: &LinuxMemoryDriver) -> Result<SquadMoraleReport> {
+        self.set_squad_morale(driver, MORALE_MAX)
+    }
+
+    /// Set every teammate's morale (1..=20; 1 is the "Destroy" preset). Same rules as `max_squad_morale`.
+    pub fn set_squad_morale(&self, driver: &LinuxMemoryDriver, morale: u8) -> Result<SquadMoraleReport> {
+        if !(1..=MORALE_MAX).contains(&morale) { return Err(invalid("Morale must be between 1 and 20")); }
         let mut report = SquadMoraleReport::default();
         for mate in self.teammates(driver)? {
-            match mate.write_morale(driver, MORALE_MAX) {
+            match mate.write_morale(driver, morale) {
                 Ok(Some(_)) => report.changed += 1,
                 Ok(None) => report.unchanged += 1,
                 Err(_) => report.skipped += 1,
@@ -922,6 +928,23 @@ impl NativePlayerRecord {
         let edit = NativeEdit::capture(driver, contract.address + 0x48, next.to_le_bytes().to_vec())?;
         self.apply_edits(driver, &[edit], Some(contract))?;
         Ok((old_year, (next >> 16) as i32))
+    }
+
+    /// `extend_contract` for every teammate (same contract team, this player included). Each player is its
+    /// own transaction; players without a readable contract are skipped and counted.
+    pub fn extend_squad_contracts(&self, driver: &LinuxMemoryDriver, years: i32) -> Result<SquadMoraleReport> {
+        if !(1..=10).contains(&years) {
+            return Err(invalid("Extension must be between 1 and 10 years"));
+        }
+        let mut report = SquadMoraleReport::default();
+        for mate in self.teammates(driver)? {
+            match mate.extend_contract(driver, years) {
+                Ok(_) => report.changed += 1,
+                Err(_) => report.skipped += 1,
+            }
+        }
+        if report.changed == 0 { return Err(invalid("No squad player had a readable native contract")); }
+        Ok(report)
     }
 
     pub fn has_contract(&self, driver: &LinuxMemoryDriver) -> bool { self.contract(driver).is_ok() }

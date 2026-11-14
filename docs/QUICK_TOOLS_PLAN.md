@@ -20,7 +20,7 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Inspire (Max Morale) | done | `morale` preset, record+0x124 (= ACTUAL_PLAYER+0x26c) = 20, screen-verified | P+0x26c = 20 (same field) |
 | Heal Player | unavailable live | The legacy preset reported success without changing the tested player. Verify condition and sharpness offsets before enabling it. Never edit the injury vector (P+0x248). | condition P+0x258, jadedness P+0x25a = 0, sharpness P+0x25c, morale, P+0x21a = 0 (unknown; map first) |
 | Max Match Fitness | discovery | Verify condition, sharpness and jadedness before exposing writes | P+0x258/+0x25a/+0x25c |
-| Destroy | todo | Morale 1 and condition drained (P+0x258 low), verified fields only | UI "demoralize and drain condition" |
+| Destroy | partial | Morale part only: the player morale editor (set 1) and the squad tool `destroy` (morale 1). The condition drain waits for a verified condition offset. | UI "demoralize and drain condition" |
 | Freeze Player | todo | Server-side job that re-writes chosen verified fields every ~1.5 s while enabled. Stops on detach or identity mismatch. | `PlayerFreezerService`, 1.5 s timer |
 | Remove Unhappiness | unavailable live | The FM Studio contract edits left the in-game happiness score unchanged through a day tick and reload. FM26’s native action requires game context. Its writable source remains unconfirmed. | `RemovePlayerUnhappiness` |
 | Remove Ban & Suspensions | todo | Scalar-only zeroing of ban record fields (+0x16 u16, +0x18/+0x1a/+0x1c/+0x1d). Their removal of the record from the list is **blocked**. | `ClearPlayerBansAndSuspensions` |
@@ -37,9 +37,9 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Key | Status | Our path / plan | Lead |
 |---|---|---|---|
 | Heal Squad | unavailable live | Shares the unverified player fitness layout | as Heal |
-| Inspire Squad | partial | `morale_squad` (write path verified on one player, squad run not checked live) | P+0x26c |
+| Inspire Squad | partial | `POST /api/club/squad-tool {club_id, tool: "inspire"}` and the `morale_squad` preset; works for any club with a validated first-team member. Whole-squad run not checked live. | P+0x26c |
 | Remove Unhappiness (squad) | todo | After the player version is mapped | `RemoveSquadUnhappiness` |
-| Destroy Rivals | todo | Squad version of Destroy, applied to any club | `BtnDestroySquad` |
+| Destroy Rivals | partial | `POST /api/club/squad-tool {club_id, tool: "destroy"}`: morale 1 for every player of any club. Condition drain pending. Not checked live. | `BtnDestroySquad` |
 | Max Fitness | todo | Squad version of Max Match Fitness | `MaxMatchFitness` |
 | Tactical Familiarity | done | `POST /api/player/familiarity {squad}`, verified in game | - |
 | Partnerships (100%) | todo | Map the per-player partnership list (lead P+0x328) and edit values in place; never resize | `MaximizeTacticalPartnerships` |
@@ -48,9 +48,9 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Register Domestic / Register UEFA (squad) | todo | Squad versions of the player tools | `RegisterSquadForDomestic` |
 | Unlock Registration | done | Register Anytime (manager dword +0x404 bits 0x100/0x200 plus stage gate), verified | same dword (+0x405) |
 | UEFA Hook | blocked | Theirs is a code cave (RWX page plus a hook at RVA 0x1f9db60). We never patch game code. Alternative: per-player UEFA registration above. | `SquadEligibilityHookService` |
-| Licensed Kits | todo | Scalar byte (club or team +0x18 -> obj +0x2e) | `WriteLicensedKit` |
-| Unsackable | todo | Human manager dword +0x404 **bit 0x01** (the same dword as Register Anytime; set the bit only, keep 0x100/0x200) | `ManagerSecurityService`, +0x404 byte = 1 |
-| Renew (+3 yrs) | partial | `/api/player/contract/extend {years}` per player; add a squad version | - |
+| Licensed Kits | todo (needs game) | The decompile is gone and the lead (club or team +0x18 -> obj +0x2e) is too vague to write blind. Map with FM26 running. | `WriteLicensedKit` |
+| Unsackable | experimental | `GET/POST /api/manager/unsackable {enabled, experimental}`: bit 0x01 of the human manager dword +0x404 only (registration bits kept), readback and rollback. Lead only: not traced in the DLL, not checked in game. | `ManagerSecurityService`, +0x404 byte = 1 |
+| Renew (+3 yrs) | partial | Per player `/api/player/contract/extend {years}`; squad `POST /api/club/squad-tool {club_id, tool: "renew", years}` (1..10, one transaction per player). Squad run not checked live. | - |
 | Release / Expire | partial | Terminate contract (checked in game, per player); squad version is high risk | - |
 | Apply to all squads | todo | Option to include the club's other teams (B, U19, ...) via the club's team vector | checkbox |
 

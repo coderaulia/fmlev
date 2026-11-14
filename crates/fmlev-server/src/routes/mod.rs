@@ -13,6 +13,7 @@ pub mod memory;
 pub mod roles;
 pub mod search;
 pub mod settings;
+pub mod squad_tools;
 pub mod staff;
 
 pub use club_finance::*;
@@ -109,6 +110,8 @@ pub fn create_router(state: ServerState) -> Router {
         .route("/api/nation/native", post(read_nation_native))
         .route("/api/competition/native", post(read_competition_native))
         .route("/api/club/preset", post(apply_club_preset))
+        .route("/api/club/squad-tool", post(squad_tools::club_squad_tool))
+        .route("/api/manager/unsackable", get(squad_tools::read_unsackable).post(squad_tools::update_unsackable))
         .route("/api/nation/update", post(update_nation))
         .route("/api/nation/preset", post(apply_nation_preset))
         .route("/api/competition/update", post(update_competition))

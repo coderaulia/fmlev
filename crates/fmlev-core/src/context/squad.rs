@@ -5,6 +5,27 @@ use crate::native_transfer::ACTUAL_PLAYER_OFFSET;
 use super::GameContextManager;
 
 impl GameContextManager {
+    /// A native player record to anchor a squad-wide action on a club: the open player when it belongs to
+    /// the club, otherwise the first member of the club's first-team squad vector that validates. The
+    /// squad is then found through that player's contract team, so a club with no valid member is refused.
+    pub fn club_squad_anchor(&mut self, club_id: i32) -> Result<(fmlev_mem::LinuxMemoryDriver, crate::native_player::NativePlayerRecord)> {
+        if let Ok(found) = self.live_squad_anchor(club_id) {
+            return Ok(found);
+        }
+        let driver = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some())
+            .map(|s| s.driver).ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
+        if club_id <= 0 {
+            return Err(CoreError::InvalidValue("Select a club first".into()));
+        }
+        let club = crate::native_club::NativeClubRecord::discover(&driver, club_id)?;
+        for (id, _) in club.first_team_members(&driver)?.into_iter().take(8) {
+            if let Ok(record) = self.verified_native_player(id) {
+                return Ok((driver, record));
+            }
+        }
+        Err(CoreError::InvalidValue("No first-team player of this club could be validated".into()))
+    }
+
     /// Sets a player's squad number (`None` clears it). A teammate wearing the number gets the
     /// player's old number; returns that teammate's index.
     pub fn update_squad_number(&mut self, id: i32, number: Option<u8>) -> Result<Option<i32>> {

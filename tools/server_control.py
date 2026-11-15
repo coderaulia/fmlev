@@ -2,6 +2,7 @@
 """Own the local Linux editor listener, including servers from older launchers."""
 import argparse
 import fcntl
+import json
 import os
 from pathlib import Path
 import signal
@@ -12,7 +13,23 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARY = ROOT / "target/release/fmlev-cli"
+
+
+def target_dir():
+    """Cargo's target directory: CARGO_TARGET_DIR, else `build.target-dir` from any cargo config
+    (asked from cargo itself), else ROOT/target."""
+    env = os.environ.get("CARGO_TARGET_DIR")
+    if env:
+        return Path(env)
+    try:
+        out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60, check=True).stdout
+        return Path(json.loads(out)["target_directory"])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return ROOT / "target"
+
+
+BINARY = target_dir() / "release/fmlev-cli"
 PORT = 41789
 URL = f"http://127.0.0.1:{PORT}"
 STATE = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "fmlev"

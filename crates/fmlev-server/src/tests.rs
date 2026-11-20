@@ -1225,3 +1225,38 @@ async fn squad_tools_and_unsackable_validate_and_gate() {
     let unknown = app.oneshot(json_post("/api/manager/unsackable", r#"{"enabled":true,"experimental":true,"x":1}"#)).await.unwrap();
     assert!(unknown.status().is_client_error());
 }
+
+#[tokio::test]
+async fn overlay_readiness_requires_a_matching_live_session() {
+    use std::time::Duration;
+
+    let state = ServerState::from_inner(Arc::new(RwLock::new(offline_app_state())));
+    let app = create_router(state.clone());
+    let ready = |app: axum::Router| async move {
+        let response = app.oneshot(Request::get("/api/overlay/ready")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["ready"]
+            .as_bool().unwrap()
+    };
+    {
+        let mut app = state.inner.write().await;
+        app.is_attached = true;
+        app.game_assembly_base = Some(0x10000);
+    }
+    assert!(!ready(app.clone()).await);
+    assert!(crate::wait_for_overlay(&state, Duration::from_millis(5)).await.is_err());
+
+    let attach = async {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let mut app = state.inner.write().await;
+        let pid = std::process::id() as i32;
+        app.context_mgr.attach_pid(pid).unwrap();
+        app.context_mgr.session.as_mut().unwrap().bases.game_assembly_base = app.game_assembly_base;
+        app.pid = Some(pid);
+    };
+    let (result, ()) = tokio::join!(crate::wait_for_overlay(&state, Duration::from_secs(2)), attach);
+    result.unwrap();
+    assert!(ready(app).await);
+}

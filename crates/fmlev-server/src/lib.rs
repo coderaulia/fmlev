@@ -18,6 +18,14 @@ pub use routes::*;
 pub use state::*;
 
 pub async fn start_server(port: u16) -> anyhow::Result<()> {
+    let (listener, app, _) = bind_server(port).await?;
+    serve_bound(listener, app).await
+}
+
+/// Binds before returning so callers can distinguish successful startup from a port conflict.
+pub async fn bind_server(port: u16) -> anyhow::Result<(tokio::net::TcpListener, axum::Router, ServerState)> {
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    info!("Starting fmlev Live Editor Server at http://{}", listener.local_addr()?);
     let state = ServerState::from_inner(Arc::new(RwLock::new(AppState::default())));
 
     // Try auto-attaching on startup in background
@@ -48,13 +56,33 @@ pub async fn start_server(port: u16) -> anyhow::Result<()> {
         }
     });
 
-    let app = create_router(state);
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    Ok((listener, create_router(state.clone()), state))
+}
 
-    info!("Starting fmlev Live Editor Server at http://{}", addr);
-
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+pub async fn serve_bound(listener: tokio::net::TcpListener, app: axum::Router) -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
-
     Ok(())
+}
+
+pub async fn wait_for_overlay(state: &ServerState, timeout: std::time::Duration) -> anyhow::Result<()> {
+    tokio::time::timeout(timeout, async {
+        let mut polls = tokio::time::interval(std::time::Duration::from_millis(250));
+        loop {
+            polls.tick().await;
+            if overlay_ready(state).await {
+                return;
+            }
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("FM26 is not attached with GameAssembly loaded. Start or attach to FM26 and retry"))
+}
+
+pub(crate) async fn overlay_ready(state: &ServerState) -> bool {
+    let app = state.inner.read().await;
+    app.is_attached
+        && app.game_assembly_base.is_some()
+        && app.context_mgr.session.as_ref().is_some_and(|session| {
+            Some(session.driver.pid()) == app.pid && session.bases.game_assembly_base == app.game_assembly_base
+        })
 }

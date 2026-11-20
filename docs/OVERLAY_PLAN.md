@@ -30,7 +30,7 @@ Current state: `fmlev overlay` opens `?mode=overlay` in a Chromium-family app wi
 
 ## Recommended path
 1. **Now (zero code):** use option A. Document it in the README.
-2. **Phase 1, readiness gate:** `fmlev overlay --wait` polls `/api/status` (attached + `game_assembly_base` present) with a timeout, then opens the UI. Also a small `GET /api/overlay/ready` JSON for scripts. Tests: Rust unit test for the poll loop with a fake server.
+2. **Phase 1, readiness gate (implemented):** `fmlev overlay --wait` waits up to 15 seconds for a matching attached session with GameAssembly loaded before opening the UI. Scripts can query the same check using `GET /api/overlay/ready`. Tests cover a timeout and the transition to ready.
 3. **Phase 2, hotkey toggle (option B):** `fmlev overlay --daemon --hotkey "Ctrl+Alt+F"` (configurable, default avoids Shift+Tab and Escape). Toggle = show/hide the app window; hide keeps the page loaded so state (selected player, dirty form) survives. Verify on COSMIC: portal availability, always-on-top behaviour over a borderless game.
 4. **Phase 3, true overlay (option D):** layer-shell WebView window shown only while the hotkey is toggled on, grabbing keyboard focus only while visible and returning it to the game on hide. Compact layout (`?mode=overlay`) with a larger click target size for mouse use.
 5. Verification per phase: server not running -> overlay refuses to open with a clear message; server running but game detached -> overlay shows "attach" state; hotkey works with game focused; game input (typing, mouse) is not swallowed while the overlay is hidden; no crash or focus loss after 30 minutes of play on a throwaway save.

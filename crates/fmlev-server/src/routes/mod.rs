@@ -53,6 +53,9 @@ pub fn create_router(state: ServerState) -> Router {
     Router::new()
         .route("/", get(serve_ui))
         .route("/api/status", get(get_status))
+        .route("/api/overlay/ready", get(|axum::extract::State(state): axum::extract::State<ServerState>| async move {
+            Json(serde_json::json!({ "ready": crate::overlay_ready(&state).await }))
+        }))
         .route("/api/settings", get(get_settings).post(update_settings))
         .route("/api/context", get(get_context))
         .route("/api/search", get(search_entities))

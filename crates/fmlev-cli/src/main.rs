@@ -42,6 +42,9 @@ enum Commands {
     Overlay {
         #[arg(short, long, default_value_t = 41789)]
         port: u16,
+        /// Wait up to 15 seconds for the server to attach to FM26 before opening the window
+        #[arg(long)]
+        wait: bool,
     },
 
     /// Read and hex-dump live memory from running FM26 process
@@ -219,20 +222,21 @@ async fn main() -> anyhow::Result<()> {
             fmlev_server::start_server(port).await?;
         }
 
-        Commands::Overlay { port } => {
+        Commands::Overlay { port, wait } => {
             println!("╔══════════════════════════════════════════════════════════════════════════════╗");
             println!("║          FMLEV 26 - LAUNCHING IN-GAME COMPACT HUD OVERLAY (LINUX)            ║");
             println!("╚══════════════════════════════════════════════════════════════════════════════╝\n");
 
-            // Spawn server in background
-            tokio::spawn(async move {
-                if let Err(e) = fmlev_server::start_server(port).await {
-                    eprintln!("[-] Server error: {}", e);
+            let (listener, app, state) = fmlev_server::bind_server(port).await?;
+            let port = listener.local_addr()?.port();
+            let mut server = tokio::spawn(fmlev_server::serve_bound(listener, app));
+            if wait {
+                tokio::select! {
+                    result = &mut server => return result?,
+                    result = fmlev_server::wait_for_overlay(&state, std::time::Duration::from_secs(15)) => result?,
+                    result = tokio::signal::ctrl_c() => return Ok(result?),
                 }
-            });
-
-            // Small pause for listener binding
-            tokio::time::sleep(tokio::time::Duration::from_millis(250)).await;
+            }
 
             // Attempt launching overlay window
             match OverlayLauncher::launch(port) {
@@ -264,8 +268,10 @@ async fn main() -> anyhow::Result<()> {
             }
             println!("{}", overlay.render_terminal());
 
-            // Keep main task alive
-            tokio::signal::ctrl_c().await?;
+            tokio::select! {
+                result = server => result??,
+                result = tokio::signal::ctrl_c() => result?,
+            }
             println!("\nExiting fmlev overlay.");
         }
 

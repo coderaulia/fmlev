@@ -209,6 +209,16 @@ inline void club_details(const Memory &m, const NativeCatalog &catalog,
       m, "stadium_expansion_cap", stadium + 0x8c, 1, 500000,
       "native expansion_capacity serializer RVA 0x204db63/0x204db79",
       build && stadium_ok);
+  U city = build && stadium_ok ? pointer_field(m, stadium, 0x60) : 0;
+  if (typed_native(m, city, ".?AVCITY@db@@")) {
+    auto city_name = direct_string(m, city, 0x18);
+    if (pointer_field(m, stadium, 0x60) != city ||
+        pointer_field(m, team, 0x78) != stadium)
+      throw std::runtime_error("stadium city link changed during details read");
+    d.string("stadium_city", city_name, city + 0x18);
+  } else {
+    d.missing("stadium_city", "native layout/build/city identity not verified");
+  }
   U training_ground = pointer_field(m, club, 0x140);
   d.string("training_ground_name",
            typed_native(m, training_ground, ".?AVSTADIUM@db@@")

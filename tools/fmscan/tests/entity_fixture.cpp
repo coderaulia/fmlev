@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     auto finance = type(".?AVCLUB_FINANCE@db@@"), ntc = type(".?AVNATIONAL_TEAM_CONTAINER@db@@");
     auto nt = type(".?AVNATIONAL_TEAM@db@@"), actual_comp = type(".?AVACTUAL_COMP@sicomps@@");
     auto continent = type(".?AVCONTINENT@db@@");
-    auto stadium = type(".?AVSTADIUM@db@@");
+    auto stadium = type(".?AVSTADIUM@db@@"), city = type(".?AVCITY@db@@");
     auto staff = type(".?AVACTUAL_NON_PLAYER@db@@", 0x100), staff2 = type(".?AVACTUAL_NON_PLAYER@db@@", 0x128);
     uint64_t native_vt = module + 0x3e00; put(dll + 0x3e00, reinterpret_cast<uint64_t>(code));
     size_t text_offset = 0xc000;
@@ -101,6 +101,8 @@ int main(int argc, char** argv) {
     identity(0x7000, nation, 171, 797); put(heap + 0x7018, text("Japan"));
     heap[0x71ed]=5;heap[0x71eb]=2;heap[0x71e9]=0x02;heap[0x71f0]=12;heap[0x71ec]=2;
     identity(0x18000,stadium,374,1040);identity(0x1b000,stadium,375,1041);
+    identity(0x1e000,city,344,370);put(heap+0x1e018,text("Barcelona"));
+    put(heap+0x18060,root+0x1e000);
     put(heap+0x18040,text("Camp Nou"));put(heap+0x1b040,text("Training Ground"));
     put(heap+0x1807c,uint32_t{62500});put(heap+0x1808c,uint32_t{105000});
     put(heap+0x3078,root+0x18000);put(heap+0x2140,root+0x1b000);

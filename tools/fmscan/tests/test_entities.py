@@ -19,8 +19,16 @@ class EntityTests(unittest.TestCase):
                                (ROOT / "tests/entity_fixture.cpp", cls.fixture)]:
             subprocess.run(["g++", "-std=c++20", "-O2", "-Wall", "-Wextra",
                             "-Wpedantic", "-Werror", str(source), "-o", str(output)], check=True)
-        subprocess.run(["cargo", "build", "--release", "-p", "fmlev-core", "--example", "player_data"], cwd=ROOT.parents[1], check=True, capture_output=True)
-        cls.rust = ROOT.parents[1] / "target/release/examples/player_data"
+        build = subprocess.run(
+            ["cargo", "build", "--release", "-p", "fmlev-core", "--example", "player_data", "--message-format=json"],
+            cwd=ROOT.parents[1], check=True, capture_output=True, text=True,
+        )
+        cls.rust = next(
+            Path(message["executable"])
+            for message in map(json.loads, build.stdout.splitlines())
+            if message.get("reason") == "compiler-artifact"
+            and message["target"]["name"] == "player_data" and message.get("executable")
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -389,6 +397,7 @@ class EntityTests(unittest.TestCase):
     def test_stadium_is_first_teams_ground_not_training_ground(self):
         d = self.details("club", 1074)
         self.assertEqual(d["stadium_name"], "Camp Nou")
+        self.assertEqual(d["stadium_city"], "Barcelona")
         self.assertEqual(d["training_ground_name"], "Training Ground")
         self.assertEqual(d["stadium_capacity"], 62500)
         self.assertEqual(d["stadium_expansion_cap"], 105000)

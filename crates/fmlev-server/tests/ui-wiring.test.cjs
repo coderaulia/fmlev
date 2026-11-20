@@ -86,6 +86,14 @@ test('context polling keeps a dirty selected entity when FM changes screen', asy
   assert.equal(app.run('dirtyPlayerFields.has("attr_passing")'), true);
 });
 
+test('a read-only live player shows why and when discovery retries', async () => {
+  const app = createUi({ ids: ['player-write-support'], fetch: async () => ok({
+    connected: true, player_writable_fields: [], player_native_status: { reason: 'record not found', retry_in_seconds: 42 },
+  }) });
+  await app.run('fetchContext()');
+  assert.match(app.els['player-write-support'].innerText, /Read-only.*record not found.*in 42 s.*Load from game/);
+});
+
 test('compact shell keeps navigation and honours reduced-motion preference', () => {
   const css = read('styles/shell.css');
   assert.doesNotMatch(css, /body\.mode-compact-overlay #sidebar \{ display: none/);

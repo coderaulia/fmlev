@@ -218,11 +218,29 @@ impl GameContextManager {
         if self.native_discovery_retry_at.get(&id).is_some_and(|at| now < *at) {
             return;
         }
-        if self.verified_native_player(id).is_ok() {
-            self.native_discovery_retry_at.remove(&id);
-        } else {
-            self.native_discovery_retry_at.insert(id, now + NATIVE_DISCOVERY_RETRY);
+        match self.verified_native_player(id) {
+            Ok(_) => {
+                self.native_discovery_retry_at.remove(&id);
+                self.native_discovery_errors.remove(&id);
+            }
+            Err(error) => {
+                self.native_discovery_retry_at.insert(id, now + NATIVE_DISCOVERY_RETRY);
+                self.native_discovery_errors.insert(id, error.to_string());
+            }
         }
+    }
+
+    /// Why the selected player is read-only on a live session: the last native discovery error and
+    /// the seconds until polling retries (0 = next poll). None when the record is native or offline.
+    pub fn player_native_status(&self) -> Option<(String, u64)> {
+        let id = self.context.player.id;
+        if id <= 0 || self.native_player_records.contains_key(&id) { return None; }
+        self.player_writable_fields()?;
+        let reason = self.native_discovery_errors.get(&id).cloned()
+            .unwrap_or_else(|| "native player record not located yet".to_string());
+        let wait = self.native_discovery_retry_at.get(&id)
+            .map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs()).unwrap_or(0);
+        Some((reason, wait))
     }
 
     /// Driver and native record of the open player, used as the squad anchor for squad-wide

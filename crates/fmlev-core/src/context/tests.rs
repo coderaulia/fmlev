@@ -676,6 +676,7 @@ use crate::session::LiveSession;
         manager.discover_native_player_throttled(110396);
         let first = *manager.native_discovery_retry_at.get(&110396).expect("failure records a retry time");
         assert!(first > std::time::Instant::now());
+        assert!(manager.native_discovery_errors.contains_key(&110396), "failure keeps its reason for the UI");
         manager.discover_native_player_throttled(110396);
         assert_eq!(manager.native_discovery_retry_at.get(&110396), Some(&first), "no new attempt inside the window");
         manager.native_discovery_retry_at.insert(110396, std::time::Instant::now());

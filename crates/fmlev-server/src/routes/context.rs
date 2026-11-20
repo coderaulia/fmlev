@@ -71,6 +71,8 @@ pub async fn get_context(State(state): State<ServerState>) -> impl IntoResponse 
         "player": ctx.player,
         "active_player": ctx.player,
         "player_writable_fields": w.context_mgr.player_writable_fields(),
+        "player_native_status": w.context_mgr.player_native_status()
+            .map(|(reason, retry_in_seconds)| serde_json::json!({ "reason": reason, "retry_in_seconds": retry_in_seconds })),
         "club": ctx.club,
         "active_club": ctx.club,
         "nation": ctx.nation,

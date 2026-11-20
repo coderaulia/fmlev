@@ -71,6 +71,8 @@ pub struct GameContextManager {
     /// Polling skips native discovery of a followed id until this time after a failed full scan
     /// (e.g. the game shows a manager or staff profile, which is not a player record).
     pub(crate) native_discovery_retry_at: HashMap<i32, std::time::Instant>,
+    /// Reason of the last failed native discovery per id, shown in the editor while it is read-only.
+    pub(crate) native_discovery_errors: HashMap<i32, String>,
     /// Person id of the profile FM26 is showing, from the last live sync (any sync mode).
     pub(crate) game_open_person_id: Option<i32>,
     pub(crate) auto_discovery_attempted: bool,
@@ -150,6 +152,7 @@ impl GameContextManager {
             native_player_records: HashMap::new(),
             failed_native_fingerprints: HashMap::new(),
             native_discovery_retry_at: HashMap::new(),
+            native_discovery_errors: HashMap::new(),
             game_open_person_id: None,
             auto_discovery_attempted: false,
             registry,
@@ -192,6 +195,7 @@ impl GameContextManager {
         self.native_player_records.clear();
         self.failed_native_fingerprints.clear();
         self.native_discovery_retry_at.clear();
+        self.native_discovery_errors.clear();
         self.game_open_person_id = None;
         self.auto_discovery_attempted = false;
         self.live_clubs.clear();

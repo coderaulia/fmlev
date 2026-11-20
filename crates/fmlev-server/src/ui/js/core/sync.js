@@ -19,7 +19,9 @@
         if (support) {
           const fields = state.playerWritableFields;
           const count = fields?.filter(field => field.startsWith("attributes.")).length || 0;
+          const nativeStatus = data.player_native_status;
           support.innerText = !data.connected ? "Game disconnected. Displayed fixtures do not change FM26." : fields === null ? "" :
+            nativeStatus ? `Read-only: this player's native record was not found (${nativeStatus.reason}). Retrying ${nativeStatus.retry_in_seconds > 0 ? `in ${nativeStatus.retry_in_seconds} s` : "on the next sync"}; press Load from game to retry now.` :
             `Live Save: ${count} native player attributes${fields.includes("positions") ? ", positions and feet" : ""}${fields.includes("current_ability") ? ", CA/PA" : ""}${fields.includes("contract.wage_per_week") ? ", weekly wage (GBP) and expiry year" : ""}. Morale uses its own control. Fitness editing is unavailable in live mode.`;
         }
         state.pid = data.pid;

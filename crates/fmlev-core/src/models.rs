@@ -616,6 +616,8 @@ pub struct ClubFinances {
     pub corporate_facilities: u8,     // 1 - 20
     #[serde(default = "default_stadium_name")]
     pub stadium_name: String,
+    #[serde(default)]
+    pub stadium_city: Option<String>,
     #[serde(default = "default_stadium_cap")]
     pub stadium_capacity: u32,
     #[serde(default = "default_stadium_exp")]
@@ -781,6 +783,7 @@ impl ClubFinances {
             data_analysis_facilities,
             corporate_facilities,
             stadium_name: "Club Stadium".to_string(),
+            stadium_city: None,
             stadium_capacity,
             stadium_expansion_cap,
             sugar_daddy_type,

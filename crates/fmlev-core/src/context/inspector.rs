@@ -82,6 +82,7 @@ pub(crate) fn unknown_clubfinances() -> ClubFinances {
         data_analysis_facilities: 0,
         corporate_facilities: 0,
         stadium_name: String::new(),
+        stadium_city: None,
         stadium_capacity: 0,
         stadium_expansion_cap: 0,
         sugar_daddy_type: String::new(),

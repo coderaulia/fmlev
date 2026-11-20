@@ -201,6 +201,7 @@
       };
       value("club-info-id", club.club_id);
       value("club-info-stadium", club.stadium_name);
+      value("club-info-stadium-city", club.stadium_city);
       value("club-info-capacity", club.stadium_capacity > 0 ? club.stadium_capacity.toLocaleString() : null);
       value("club-info-expansion", club.stadium_expansion_cap > 0 ? club.stadium_expansion_cap.toLocaleString() : null);
       if (typeof Shell !== "undefined") Shell.setContext({ section: "club", kind: "club", id: club.club_id,

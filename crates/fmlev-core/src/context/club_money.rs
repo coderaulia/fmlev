@@ -58,6 +58,7 @@ impl GameContextManager {
         // A stadium that cannot be read stays empty/0 (shown as unavailable) instead of keeping a default
         // name or the 45,000/60,000 placeholder capacities.
         club.stadium_name = record.read_stadium_name(driver).unwrap_or_default();
+        club.stadium_city = record.read_stadium_city(driver);
         let (capacity, expansion) = record.read_stadium_capacities(driver).unwrap_or((0, 0));
         club.stadium_capacity = capacity;
         club.stadium_expansion_cap = expansion;

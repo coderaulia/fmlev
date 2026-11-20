@@ -25,6 +25,7 @@ use fmlev_mem::{parse_process_maps, LinuxMemoryDriver};
 
 use crate::error::{CoreError, Result};
 use crate::models::ClubFinances;
+use crate::native_rtti::ModuleImage;
 
 const CHUNK: usize = 16 << 20;
 const DETAILS_OFFSET: usize = 0x100;
@@ -47,6 +48,8 @@ const TEAM_REPUTATION_OFFSET: usize = 0xa8;
 const TEAM_BACKPTR_OFFSET: usize = 0x30;
 const STADIUM_PTR_OFFSET: usize = 0x78;
 const STADIUM_NAME_OFFSET: usize = 0x40;
+const STADIUM_CITY_OFFSET: usize = 0x60;
+const CITY_NAME_OFFSET: usize = 0x18;
 const STADIUM_CAP_OFFSET: usize = 0x7c;
 const STADIUM_EXP_OFFSET: usize = 0x8c;
 
@@ -104,6 +107,17 @@ fn read_length_prefixed(driver: &LinuxMemoryDriver, pointer: usize) -> Option<St
         return None;
     }
     String::from_utf8(buf).ok().filter(|text| !text.chars().any(char::is_control))
+}
+
+fn read_linked_city_name(driver: &LinuxMemoryDriver, image: &ModuleImage, city: usize) -> Option<String> {
+    if !image.is_type(driver, city, ".?AVCITY@db@@") {
+        return None;
+    }
+    let [index, uid, uid_copy] = driver.read::<[u32; 3]>(city + 8).ok()?;
+    if index > i32::MAX as u32 || uid == 0 || uid != uid_copy {
+        return None;
+    }
+    read_length_prefixed(driver, driver.read_ptr(city + CITY_NAME_OFFSET).ok()?)
 }
 
 impl NativeClubRecord {
@@ -325,6 +339,49 @@ impl NativeClubRecord {
             parts.push(read_length_prefixed(driver, driver.read_ptr(pointer).ok()?)?);
         }
         (!parts.is_empty()).then(|| parts.join(" "))
+    }
+
+    /// City linked from the main stadium. A missing or stale native link is unavailable.
+    pub fn read_stadium_city(&self, driver: &LinuxMemoryDriver) -> Option<String> {
+        let (stadium, image) = self.checked_main_stadium(driver).ok()?;
+        let team = self.first_team?;
+        let city = driver.read_ptr(stadium + STADIUM_CITY_OFFSET).ok()?;
+        let name = read_linked_city_name(driver, &image?, city)?;
+        let begin = driver.read_ptr(self.club + FIRST_TEAM_VECTOR_OFFSET).ok()?;
+        (driver.read_ptr(stadium + STADIUM_CITY_OFFSET).ok()? == city
+            && driver.read_ptr(team + STADIUM_PTR_OFFSET).ok()? == stadium
+            && driver.read_ptr(team + TEAM_BACKPTR_OFFSET).ok()? == self.club
+            && driver.read_ptr(begin).ok()? == team)
+            .then_some(name)
+    }
+
+    fn checked_main_stadium(&self, driver: &LinuxMemoryDriver) -> Result<(usize, Option<ModuleImage>)> {
+        self.validate(driver)?;
+        let team = self.first_team.ok_or_else(|| invalid("Club has no mapped first team"))?;
+        let stadium = self.stadium.ok_or_else(|| invalid("Club has no mapped main stadium"))?;
+        let [begin, end, capacity] = driver.read::<[usize; 3]>(self.club + FIRST_TEAM_VECTOR_OFFSET)?;
+        if begin <= 0x10000 || begin >= end || end > capacity || capacity - begin > 0x10000
+            || [begin, end, capacity].iter().any(|ptr| ptr % 8 != 0)
+            || driver.read_ptr(begin)? != team
+            || driver.read_ptr(team + TEAM_BACKPTR_OFFSET)? != self.club
+            || driver.read_ptr(team + STADIUM_PTR_OFFSET)? != stadium
+        {
+            return Err(invalid("The club's first team or main stadium changed"));
+        }
+        let uid = driver.read::<u32>(stadium + 0xc)?;
+        if driver.read::<i32>(stadium + 8)? <= 0 || uid == 0 || driver.read::<u32>(stadium + 0x10)? != uid {
+            return Err(invalid("The main stadium's identity could not be verified"));
+        }
+        let image = ModuleImage::discover(driver)?;
+        match &image {
+            Some(image)
+                if image.is_type(driver, self.club, ".?AVCLUB@db@@")
+                    && image.is_type(driver, team, ".?AVTEAM@db@@")
+                    && image.is_type(driver, stadium, ".?AVSTADIUM@db@@") => {}
+            None if cfg!(test) && driver.pid() == std::process::id() as i32 => {}
+            _ => return Err(invalid("The club, team or stadium native type could not be verified")),
+        }
+        Ok((stadium, image))
     }
 
     // --- Writes ---
@@ -689,6 +746,28 @@ mod tests {
         let mut bytes = (value.len() as u32).to_le_bytes().to_vec();
         bytes.extend_from_slice(value.as_bytes());
         bytes
+    }
+
+    #[test]
+    fn city_name_requires_city_rtti_and_matching_ids() {
+        let driver = LinuxMemoryDriver::new(std::process::id() as i32);
+        let mut image = crate::native_rtti::fake::FakeImage::new();
+        let city_type = image.add_type(".?AVCITY@db@@");
+        let stadium_type = image.add_type(".?AVSTADIUM@db@@");
+        let name = text("Barcelona");
+        let mut city = [0u64; 4];
+        city[0] = city_type as u64;
+        city[1] = (370u64 << 32) | 344;
+        city[2] = 370;
+        city[3] = name.as_ptr() as u64;
+        let address = city.as_ptr() as usize;
+        let image = image.image();
+        assert_eq!(read_linked_city_name(&driver, &image, address).as_deref(), Some("Barcelona"));
+        city[2] = 371;
+        assert!(read_linked_city_name(&driver, &image, city.as_ptr() as usize).is_none());
+        city[2] = 370;
+        city[0] = stadium_type as u64;
+        assert!(read_linked_city_name(&driver, &image, city.as_ptr() as usize).is_none());
     }
 
     #[test]

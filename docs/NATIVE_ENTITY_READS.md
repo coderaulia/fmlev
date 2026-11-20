@@ -161,3 +161,28 @@ id is the staff index).
 - Current combined C++ process suite: 57 passed, with warnings-as-errors builds.
 - Workspace check passes; Rust 123 passed / 1 ignored; UI 37 passed.
 - All modified/new source files remain strictly below 1,333 lines.
+
+## Stadium and city follow-up (2026-11-20)
+
+Read-only on FM26 PID 41183. The club 1074 editor dump and
+`fmscan graph 41183 0x12e1e18c0 --out --len 0xb8` resolved Camp Nou
+(STADIUM index 374, UID 1040) as Barcelona's main-team stadium. Capacity and
+expansion capacity were 62,500 and 105,000. The stadium points at a CITY object
+(index 344, UID 370) at +0x60. The city in turn points at Spain, a weather object,
+a language object and a local region. The city dump showed 42, 41.385 and 2.173
+as raw floats at the draft altitude, latitude and longitude offsets.
+
+The draft's stadium pitch-condition range of 1–20 fails for Camp Nou: the byte
+at +0xa8 is 200. The 64-byte window at the candidate stands pointer was readable,
+but this does not establish the stand flags, allocation extent or write behavior.
+The stadium, city and referee draft modules remain disconnected. The DLL
+contains match-simulation official RTTI names, but those do not identify the
+persistent referee record in the draft.
+
+No live writes or save/reload were performed.
+
+The guarded city-name field now reads through the main-stadium link. On PID
+41183, the C++ club editor dump and Rust `POST /api/club/native` for club
+1074 agreed on Camp Nou, Barcelona. The Club overview displays the city name
+read-only and shows Unavailable when the link or city identity cannot be
+verified. City coordinates and population-related fields remain diagnostic leads.

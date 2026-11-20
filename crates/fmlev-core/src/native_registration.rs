@@ -187,9 +187,26 @@ pub fn set_registration_anytime(
     original: Option<RegistrationOriginal>,
     others_enabled: bool,
 ) -> Result<RegistrationState> {
+    set_registration_anytime_at(driver, competition_record(driver, comp_index, comp_uid)?, enabled, original, others_enabled)
+}
+
+/// Gate byte state and competition type of a validated competition record's current stage rule entry.
+pub fn read_gate_at(driver: &LinuxMemoryDriver, comp: usize) -> Result<(bool, u8)> {
+    let (gate, kind) = gate_byte_address(driver, comp)?;
+    Ok((driver.read::<u8>(gate)? != 0, kind))
+}
+
+/// Same as [`set_registration_anytime`] for a competition record the caller already validated.
+pub fn set_registration_anytime_at(
+    driver: &LinuxMemoryDriver,
+    comp: usize,
+    enabled: bool,
+    original: Option<RegistrationOriginal>,
+    others_enabled: bool,
+) -> Result<RegistrationState> {
     let base = module_base(driver)?;
     let human = human_object(driver, base)?;
-    let (gate, _kind) = gate_byte_address(driver, competition_record(driver, comp_index, comp_uid)?)?;
+    let (gate, _kind) = gate_byte_address(driver, comp)?;
     let current_gate = driver.read::<u8>(gate)?;
     let flags = driver.read::<u32>(human + HUMAN_FLAGS)?;
     if !enabled && original.is_none() {
@@ -241,6 +258,83 @@ pub fn set_squad_number_anytime(
         return Err(invalid("Squad number flag readback mismatch; rolled back"));
     }
     Ok(new_flags & SQUAD_NUMBER_BIT != 0)
+}
+
+/// Registration screen sessions (`SQUAD_SELECTION_EDIT_SESSION`, one per team and competition) copy the
+/// stage rule entry bytes +0x90..+0x9f into +0x358..+0x367 when built (game_plugin.dll 0x182f24634) and
+/// only refresh them at points the game chooses (0x182f24a70), so the screen keeps its cached gate at
+/// +0x362. Writing the stage gate alone leaves an open screen "Registration Closed"; the cached copy must
+/// follow. Verified on PID 6091 (2026-11-20): Persib's Indonesian Super League session +0x362 0 -> 1
+/// turned the screen from "Registration Closed" to open.
+const SESSION_TYPE: &str = ".?AVSQUAD_SELECTION_EDIT_SESSION@@";
+const SESSION_MANAGER: usize = 0x8;
+const SESSION_GATE: usize = 0x362;
+const SESSION_TEAM: usize = 0x368;
+const SESSION_COMP: usize = 0x370;
+
+/// A registration screen session of the human manager.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegistrationSession {
+    pub address: usize,
+    pub team: usize,
+    pub comp: usize,
+}
+
+/// Every registration session owned by the validated human manager (vtable by RTTI, manager back-pointer).
+pub fn human_registration_sessions(driver: &LinuxMemoryDriver) -> Result<Vec<RegistrationSession>> {
+    let image = crate::native_rtti::ModuleImage::discover(driver)?.ok_or_else(|| invalid("game_plugin.dll is not mapped; attach to FM26 first"))?;
+    let human = human_object(driver, image.base)?;
+    let vtable = image.find_vtable(driver, SESSION_TYPE)?;
+    let mut sessions = Vec::new();
+    for map in parse_process_maps(driver.pid())?.iter().filter(|m| m.is_rw_private()) {
+        let mut start = map.start;
+        while start < map.end {
+            let len = (map.end - start).min(16 << 20);
+            let mut buf = vec![0u8; len];
+            if driver.read_bytes(start, &mut buf).is_ok() {
+                for i in (0..len.saturating_sub(7)).step_by(8) {
+                    if usize::from_le_bytes(buf[i..i + 8].try_into().unwrap()) != vtable {
+                        continue;
+                    }
+                    let address = start + i;
+                    if driver.read_ptr(address + SESSION_MANAGER).ok() != Some(human) {
+                        continue;
+                    }
+                    let (Ok(team), Ok(comp)) = (driver.read_ptr(address + SESSION_TEAM), driver.read_ptr(address + SESSION_COMP)) else { continue };
+                    if team > 0x10000 && comp > 0x10000 {
+                        sessions.push(RegistrationSession { address, team, comp });
+                    }
+                }
+            }
+            start += len;
+        }
+    }
+    Ok(sessions)
+}
+
+/// Sets the cached gate of `session` (readback, rollback). Returns the previous value.
+pub fn set_session_gate(driver: &LinuxMemoryDriver, session: &RegistrationSession, open: bool) -> Result<u8> {
+    let address = session.address + SESSION_GATE;
+    if driver.read_ptr(session.address + SESSION_TEAM)? != session.team || driver.read_ptr(session.address + SESSION_COMP)? != session.comp {
+        return Err(invalid("Registration session changed; reopen the Registration screen and retry"));
+    }
+    let before = driver.read::<u8>(address)?;
+    let value = u8::from(open);
+    if before == value {
+        return Ok(before);
+    }
+    driver.write(address, &value)?;
+    if driver.read::<u8>(address)? != value {
+        let _ = driver.write(address, &before);
+        return Err(invalid("Registration session gate readback mismatch; rolled back"));
+    }
+    Ok(before)
+}
+
+/// The validated human manager's flag dword at +0x404 (read-only).
+pub fn read_manager_bits(driver: &LinuxMemoryDriver) -> Result<u32> {
+    let human = human_object(driver, module_base(driver)?)?;
+    Ok(driver.read::<u32>(human + HUMAN_FLAGS)?)
 }
 
 fn unsackable_flags(flags: u32, enabled: bool) -> u32 {

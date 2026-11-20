@@ -1166,6 +1166,29 @@ pub async fn maximise_familiarity(
     }
 }
 
+/// Allows or restores registration anytime on every competition the club is a proven member of.
+pub async fn club_registration_anytime(
+    State(state): State<ServerState>,
+    Json(payload): Json<crate::state::ClubRegistrationRequest>,
+) -> impl IntoResponse {
+    super::search::warm(&state, &[super::search::Warm::Club(payload.club_id)]).await;
+    let mut w = state.inner.write().await;
+    match w.context_mgr.set_club_registration_anytime(payload.club_id, payload.enabled) {
+        Ok(report) => {
+            let message = if payload.enabled {
+                format!("Registration allowed anytime on {} competition(s) of this club. Close and reopen the Registration screen.", report.competitions.iter().filter(|c| c.action == "opened" || c.action == "kept" && c.gate_after == Some(true) && c.competition.confirmed).count())
+            } else {
+                format!("Registration rules restored on {} competition(s). Close and reopen the Registration screen.", report.competitions.iter().filter(|c| c.action == "restored").count())
+            };
+            let mut body = serde_json::to_value(&report).unwrap_or_default();
+            body["status"] = "success".into();
+            body["message"] = message.into();
+            (StatusCode::OK, Json(body))
+        }
+        Err(error) => api_error(StatusCode::BAD_REQUEST, error),
+    }
+}
+
 /// Allows or restores squad registration outside the window for one competition.
 pub async fn registration_anytime(
     State(state): State<ServerState>,

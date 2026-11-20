@@ -365,6 +365,18 @@
         </div>
       </div>
 
+      <!-- Register anytime on every competition of the club -->
+      <div id="club-registration-card" class="card" data-live-editor="true" style="margin-top: 20px;">
+        <div style="font-weight: 800; font-size: 13px; margin-bottom: 6px;">Register anytime: all competitions</div>
+        <p class="unverified-note">Opens the registration gate of every competition this club is proven to play in (its league table, its current league, or a Registration screen session the game built for it) and updates the copy the Registration screen caches, with readback and rollback. Close and reopen Squad &gt; Registration afterwards. Verified in game for the Indonesian Super League. Not covered: continental competitions closed by their own match-day deadline (Asian Champions League Elite stayed Closed), because that deadline is recalculated by the game. The game rebuilds these rules on a new season or stage: apply again then.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <button class="btn btn-sm btn-primary" onclick="setClubRegistrationAnytime(true)">Allow registration anytime</button>
+          <button class="btn btn-sm" onclick="setClubRegistrationAnytime(false)">Restore rules</button>
+          <span id="club-registration-status" class="unverified-note"></span>
+        </div>
+        <pre id="club-registration-list" class="unverified-note" style="white-space: pre-wrap; margin-top: 8px;"></pre>
+      </div>
+
       <!-- Board objectives and club status: opt-in writes -->
       <div id="board-card" class="card" data-live-editor="true" style="margin-top: 20px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">

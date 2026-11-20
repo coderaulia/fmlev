@@ -254,6 +254,14 @@ pub struct RegistrationRequest {
     pub enabled: bool,
 }
 
+/// Register anytime on every competition a club is a proven member of.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubRegistrationRequest {
+    pub club_id: i32,
+    pub enabled: bool,
+}
+
 /// `squad` true maximises every player sharing the player's squad container.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

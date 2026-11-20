@@ -121,6 +121,7 @@ pub fn create_router(state: ServerState) -> Router {
         .route("/api/competition/preset", post(apply_competition_preset))
         .route("/api/competition/prizes", post(competition_prizes))
         .route("/api/competition/registration", post(registration_anytime))
+        .route("/api/club/registration", post(club_registration_anytime))
         .route("/api/competition/details", post(competition_extra::read_competition_details))
         .route("/api/competition/details/update", post(competition_extra::update_competition_details))
         .route("/api/competition/prizes/native", post(competition_extra::read_native_prizes))

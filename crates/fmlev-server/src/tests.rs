@@ -1260,3 +1260,15 @@ async fn overlay_readiness_requires_a_matching_live_session() {
     result.unwrap();
     assert!(ready(app).await);
 }
+
+#[tokio::test]
+async fn club_registration_anytime_is_strict_and_needs_a_game() {
+    let state = ServerState::from_inner(Arc::new(RwLock::new(offline_app_state())));
+    let app = create_router(state);
+    for body in [r#"{"club_id":7}"#, r#"{"club_id":7,"enabled":true,"x":1}"#, r#"{"club_id":"7","enabled":true}"#] {
+        let response = app.clone().oneshot(json_post("/api/club/registration", body)).await.unwrap();
+        assert!(response.status().is_client_error(), "{body}");
+    }
+    let detached = app.oneshot(json_post("/api/club/registration", r#"{"club_id":7,"enabled":true}"#)).await.unwrap();
+    assert_eq!(detached.status(), StatusCode::BAD_REQUEST);
+}

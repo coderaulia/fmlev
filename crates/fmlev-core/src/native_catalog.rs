@@ -607,6 +607,16 @@ mod tests {
         fn at(&self, offset: usize) -> usize {
             self.0.as_ptr() as usize + offset
         }
+        fn enumerate(&self, driver: &LinuxMemoryDriver) -> Enumeration {
+            let maps = parse_process_maps(driver.pid()).unwrap();
+            let start = self.at(0);
+            let end = self.at(self.0.len() * 8);
+            let mut scan = maps.iter().find(|map| map.is_rw_private() && map.start <= start && end <= map.end)
+                .expect("fixture is in a writable private mapping").clone();
+            scan.start = start;
+            scan.end = end;
+            enumerate_in(driver, &catalog(), &maps, &[scan])
+        }
         fn bytes(&mut self) -> &mut [u8] {
             let len = self.0.len() * 8;
             unsafe { std::slice::from_raw_parts_mut(self.0.as_mut_ptr().cast::<u8>(), len) }
@@ -710,8 +720,7 @@ mod tests {
         a.put(0x5000 + PLAYER_RECORD + 8, &[0u8]);
 
         let driver = LinuxMemoryDriver::new(std::process::id() as i32);
-        let maps = parse_process_maps(driver.pid()).unwrap();
-        let found = enumerate(&driver, &catalog(), &maps);
+        let found = a.enumerate(&driver);
         let mine: Vec<&IndexEntry> = found
             .entries
             .iter()
@@ -758,8 +767,7 @@ mod tests {
         hybrid(&mut a, 0x8000, 920, 109160, true);
         hybrid(&mut a, 0xa000, 921, 109161, false);
         let driver = LinuxMemoryDriver::new(std::process::id() as i32);
-        let maps = parse_process_maps(driver.pid()).unwrap();
-        let found = enumerate(&driver, &catalog(), &maps);
+        let found = a.enumerate(&driver);
         let mine: Vec<&IndexEntry> = found.entries.iter().filter(|e| e.address >= a.at(0) && e.address < a.at(0x20000)).collect();
         let player = mine.iter().find(|e| e.kind == EntityKind::Player).expect("hybrid player");
         assert_eq!((player.id, player.uid, player.name.as_str(), player.address), (920, 109160, "Paul Ifill", a.at(0x8000 + PLAYER_RECORD)));
@@ -806,8 +814,7 @@ mod tests {
         player(&mut a, 0x1000, 4242, 94242, [0x2000, 0x2100, 0x2200]);
         player(&mut a, 0x8000, 4242, 94242, [0x9000, 0x9100, 0x9200]);
         let driver = LinuxMemoryDriver::new(std::process::id() as i32);
-        let maps = parse_process_maps(driver.pid()).unwrap();
-        let found = enumerate(&driver, &catalog(), &maps);
+        let found = a.enumerate(&driver);
         assert!(!found.entries.iter().any(|e| e.kind == EntityKind::Player && e.id == 4242));
         assert!(found.duplicates_dropped >= 2);
     }

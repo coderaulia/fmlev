@@ -40,8 +40,8 @@
       <div class="card" id="prize-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
         <h3 style="margin-bottom: 6px;">🏆 Live Prize Money (raw GBP per position)</h3>
         <p style="font-size: 12px; opacity: 0.8; margin-bottom: 10px;">
-          Open Competition &gt; Rules in FM26, enter the team count and the first and last prize shown there
-          (in raw GBP, regardless of the display currency), then use Load from game in the bottom bar. Changes appear on the Rules page after you leave
+          Use Load from game in the bottom bar. Leagues with a native table (most top leagues) fill the criteria automatically.
+          Otherwise enter the team count and the first and last prize in raw GBP; the Rules page shows your display currency, so convert it first. Changes appear on the Rules page after you leave
           and reopen it. <strong>Caveat:</strong> the season-end payout source is unconfirmed; this edits the table the Rules page reads.
         </p>
         <div class="entity-form-grid">
@@ -51,7 +51,7 @@
           <label class="form-group"><span class="form-label">Tolerance · GBP</span><input id="prize-tol" aria-label="Matching tolerance in raw GBP" type="number" min="0" class="form-control" placeholder="Tolerance (0; 60000 if rounded like £53.1M)"></label>
         </div>
         <textarea id="prize-list" disabled aria-label="Prize amounts in raw GBP" oninput="SaveBar.markDirty('competition')" class="form-control" rows="4" style="margin-top: 8px;" placeholder="One amount per line, position 1 first"></textarea>
-        <p id="prize-load-status" class="unverified-note">Enter the matching criteria, then use Load from game in the bottom bar.</p>
+        <p id="prize-load-status" class="unverified-note">Use Load from game in the bottom bar. Leagues with a native table fill the criteria automatically; otherwise enter them in raw GBP.</p>
       </div>
 
       <!-- Live Competition Reputation -->

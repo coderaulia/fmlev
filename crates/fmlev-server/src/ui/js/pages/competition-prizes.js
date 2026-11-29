@@ -25,7 +25,7 @@
       const loaded = !!prizeBaseline && !!state.activeCompetition && prizeBaseline.id === state.activeCompetition.id;
       if (input) { input.disabled = !loaded; if (!loaded) input.value = ""; }
       const status = document.getElementById("prize-load-status");
-      if (status) status.innerText = loaded ? "Loaded table. Edits remain pending until Save." : "Enter the matching criteria, then use Load from game in the bottom bar.";
+      if (status) status.innerText = loaded ? "Loaded table. Edits remain pending until Save." : "Use Load from game in the bottom bar. Leagues with a native table fill the criteria automatically; otherwise enter them in raw GBP.";
     }
     function acceptPrizeTable(id, selectors, data) {
       prizeBaseline = { id, selectors: { ...selectors }, prizes: [...data.prizes] };
@@ -75,10 +75,28 @@
       for (const action of pendingActions.get(`competition:${state.activeCompetition?.id}`) || []) changes.push({ label: action.label });
       return changes;
     }
+    // The Rules page shows the display currency, so typed values often miss the raw-GBP table.
+    // When the league has a native stage chain, its table supplies exact raw-GBP criteria.
+    async function nativePrizeSelectors(id) {
+      const uid = state.liveCompetitions?.[id]?.unique_id;
+      if (!state.connected || !uid) return null;
+      try {
+        const res = await fetch("/api/competition/prizes/native", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comp_index: id, comp_uid: uid }) });
+        const data = await readJson(res), amounts = data.tables?.[0]?.amounts;
+        if (!res.ok || !Array.isArray(amounts) || amounts.length < 2 || amounts.length > 64) return null;
+        if (amounts.some(v => !Number.isInteger(v) || v <= 0) || amounts.at(-1) > amounts[0]) return null;
+        if (state.activeCompetition?.id !== id) return null;
+        const selectors = { teams: amounts.length, first_prize: amounts[0], last_prize: amounts.at(-1), tolerance: 0 };
+        for (const [input, field] of [["prize-teams", "teams"], ["prize-first", "first_prize"], ["prize-last", "last_prize"], ["prize-tol", "tolerance"]]) {
+          const el = document.getElementById(input); if (el) el.value = selectors[field];
+        }
+        return selectors;
+      } catch { return null; }
+    }
     async function loadCompetitionPage() {
       const id = state.activeCompetition?.id;
       if (!id) throw new Error("Select a competition first");
-      const selectors = prizeConfigured() ? prizeSelectors() : null;
+      const selectors = await nativePrizeSelectors(id) || (prizeConfigured() ? prizeSelectors() : null);
       const epoch = ++competitionReadEpoch;
       const res = await fetch(state.connected ? "/api/competition/native" : "/api/context/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ competition_id: id }) });
       const data = await readJson(res), comp = data.competition || data.active_competition;

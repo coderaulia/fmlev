@@ -85,7 +85,7 @@ impl PrizeTable {
         match found.as_slice() {
             [address] => Ok(Self { pid: driver.pid(), address: *address, teams }),
             other => Err(invalid(&format!(
-                "Expected one prize table matching the values on the Rules page, found {}; open Competition > Rules and retry",
+                "Expected one prize table matching the values on the Rules page, found {}; enter raw GBP (the Rules page shows your display currency, e.g. EUR or USD), add a tolerance for rounded values, or open Competition > Rules and retry",
                 other.len()
             ))),
         }

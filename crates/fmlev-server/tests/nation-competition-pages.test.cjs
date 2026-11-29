@@ -223,3 +223,26 @@ test("Nationality rules card has no inputs and a switched nation drops the previ
   ui.run("displayNation({ id: 9, name: 'Other' })");
   assert.match(ui.els["nation-rule-years"].innerText, /^Unavailable/);
 });
+
+test("Load fills prize criteria from the native table, so display-currency values on the Rules page are not needed", async () => {
+  const ui = app(async (url, init) => url === "/api/competition/native" ? ok({ competition })
+    : url === "/api/competition/prizes/native" ? ok({ tables: [{ amounts: [165000, 120000, 80000], stage_index: 0 }] })
+    : url === "/api/competition/prizes" ? ok({ prizes: [165000, 120000, 80000] }) : ok({}));
+  ui.run("state.liveCompetitions = { 8: { unique_id: 41004312 } }");
+  for (const [id, value] of [["prize-teams", "18"], ["prize-first", "196000"], ["prize-last", "95000"]]) ui.els[id].value = value;
+  await ui.run("loadCompetitionPage()");
+  assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes/native").body, { comp_index: 8, comp_uid: 41004312 });
+  assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes").body, { teams: 3, first_prize: 165000, last_prize: 80000, tolerance: 0 });
+  assert.equal(ui.els["prize-list"].value, "165000\n120000\n80000");
+  assert.equal(Number(ui.els["prize-first"].value), 165000);
+});
+
+test("Load falls back to typed criteria when no native prize table exists", async () => {
+  const ui = app(async url => url === "/api/competition/native" ? ok({ competition })
+    : url === "/api/competition/prizes/native" ? { ok: false, json: async () => ({ message: "no stage" }) }
+    : url === "/api/competition/prizes" ? ok({ prizes: [100, 50] }) : ok({}));
+  ui.run("state.liveCompetitions = { 8: { unique_id: 7 } }");
+  criteria(ui); await ui.run("loadCompetitionPage()");
+  assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes").body, { teams: 2, first_prize: 100, last_prize: 50, tolerance: 0 });
+  assert.equal(ui.els["prize-list"].value, "100\n50");
+});

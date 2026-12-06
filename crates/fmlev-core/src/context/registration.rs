@@ -45,6 +45,8 @@ pub struct ClubRegistrationEntry {
     pub reason: Option<String>,
     /// Registration screen sessions whose cached gate now matches the stage gate.
     pub sessions_updated: usize,
+    /// The stage rules skip the registration deadline (`NO_DEADLINE_RULE_BIT`) after this change.
+    pub no_deadline_rule: Option<bool>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -89,7 +91,7 @@ impl GameContextManager {
                 Ok((open, kind)) => (Some(*open), Some(*kind)),
                 Err(_) => (None, None),
             };
-            let mut entry = ClubRegistrationEntry { competition, gate_before, gate_after: gate_before, competition_type, action: "skipped", reason: None, sessions_updated: 0 };
+            let mut entry = ClubRegistrationEntry { competition, gate_before, gate_after: gate_before, competition_type, action: "skipped", reason: None, sessions_updated: 0, no_deadline_rule: None };
             if let Err(error) = &gate {
                 entry.reason = Some(format!("No active stage rule entry: {error}"));
             } else if !entry.competition.confirmed {
@@ -108,13 +110,15 @@ impl GameContextManager {
                             self.registration_gates.remove(&key);
                         }
                         entry.gate_after = Some(state.competition_gate);
+                        entry.no_deadline_rule = Some(state.rule_flag);
                         for session in club_sessions.iter().filter(|s| s.comp == entry.competition.address) {
-                            match crate::native_registration::set_session_gate(&driver, session, state.competition_gate) {
+                            match crate::native_registration::set_session_gate(&driver, session, state.competition_gate, state.rule_flag) {
                                 Ok(_) => entry.sessions_updated += 1,
                                 Err(error) => entry.reason = Some(format!("Registration screen session not updated: {error}")),
                             }
                         }
-                        entry.action = if !enabled { "restored" } else if gate_before == Some(true) { "kept" } else { "opened" };
+                        let rule_was_set = state.original.rule_flags & crate::native_registration::NO_DEADLINE_RULE_BIT != 0;
+                        entry.action = if !enabled { "restored" } else if gate_before == Some(true) && rule_was_set { "kept" } else { "opened" };
                         last_state = Some(state);
                     }
                     Err(error) => entry.reason = Some(error.to_string()),
@@ -135,7 +139,7 @@ impl GameContextManager {
                 (gates & crate::native_registration::REGISTRATION_BIT != 0, gates & crate::native_registration::SQUAD_NUMBER_BIT != 0)
             }
         };
-        let changed = entries.iter().filter(|e| e.gate_after != e.gate_before).count();
+        let changed = entries.iter().filter(|e| e.action == "opened" || e.action == "restored").count();
         Ok(ClubRegistrationReport { club_id, enabled, manager_flag: flags.0, squad_number_flag: flags.1, changed, competitions: entries, session_note })
     }
 }

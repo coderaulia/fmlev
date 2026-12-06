@@ -25,6 +25,16 @@ const HUMAN_FLAGS: usize = 0x404;
 const HUMAN_VTABLE_RVA: usize = 0x44a_5238;
 const HUMAN_LIST_RVA: usize = 0x4e3_60f8;
 const GATE_BYTE: usize = 0x9a;
+/// Stage rule entry dword the Registration screen session copies to session +0x380 (game_plugin.dll
+/// 0x182f24cbf). The game's "can register now" check (0x182f25fe0) enforces the session deadline
+/// (+0x38c) unless this dword has 0x1100 set, and only then reaches the open gate. The game sets 0x100
+/// itself on Campeones Cup (0x121) and MLS (0x332). Verified 2026-12-06 (PID 4253, Persib, Asian
+/// Champions League Elite): with 0x100 the Reg switches worked, a confirmed registration stayed after
+/// reopening the screen, and the registered player was on the next ACL match bench. The screen's
+/// "Registration Closed / Reopens in N days" banner comes from a separate window calculation
+/// (0x18044c780) and is not changed.
+const RULE_FLAGS: usize = 0xb4;
+pub const NO_DEADLINE_RULE_BIT: u32 = 0x100;
 const TYPE_BYTE: usize = 0xcd;
 
 fn invalid(message: &str) -> CoreError {
@@ -151,6 +161,8 @@ pub struct RegistrationOriginal {
     pub gate: u8,
     /// The manager's `REGISTRATION_BIT | SQUAD_NUMBER_BIT` bits (the game or the user may already have set them).
     pub manager_bits: u32,
+    /// The stage rule entry flags (+0xb4) before the first enable.
+    pub rule_flags: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +170,8 @@ pub struct RegistrationState {
     pub manager_flag: bool,
     pub squad_number_flag: bool,
     pub competition_gate: bool,
+    /// `NO_DEADLINE_RULE_BIT` is set in the stage rule flags.
+    pub rule_flag: bool,
     /// Values before the first change, kept by the caller until the competition is restored.
     pub original: RegistrationOriginal,
 }
@@ -172,6 +186,16 @@ fn next_manager_flags(flags: u32, enabled: bool, original: RegistrationOriginal,
         flags
     } else {
         (flags & !MANAGER_FLAGS_BITS) | (original.manager_bits & MANAGER_FLAGS_BITS)
+    }
+}
+
+/// Rule flags after an enable or disable: only `NO_DEADLINE_RULE_BIT` changes, and disabling puts back
+/// the value it had before the first enable.
+fn next_rule_flags(flags: u32, enabled: bool, original: RegistrationOriginal) -> u32 {
+    if enabled {
+        flags | NO_DEADLINE_RULE_BIT
+    } else {
+        (flags & !NO_DEADLINE_RULE_BIT) | (original.rule_flags & NO_DEADLINE_RULE_BIT)
     }
 }
 
@@ -207,30 +231,41 @@ pub fn set_registration_anytime_at(
     let base = module_base(driver)?;
     let human = human_object(driver, base)?;
     let (gate, _kind) = gate_byte_address(driver, comp)?;
+    let rules = gate - GATE_BYTE + RULE_FLAGS;
     let current_gate = driver.read::<u8>(gate)?;
+    let current_rules = driver.read::<u32>(rules)?;
     let flags = driver.read::<u32>(human + HUMAN_FLAGS)?;
     if !enabled && original.is_none() {
         return Err(invalid("No saved original rule value for this competition; nothing to restore"));
     }
-    let original = original.unwrap_or(RegistrationOriginal { gate: current_gate, manager_bits: flags & MANAGER_FLAGS_BITS });
+    let original = original.unwrap_or(RegistrationOriginal {
+        gate: current_gate,
+        manager_bits: flags & MANAGER_FLAGS_BITS,
+        rule_flags: current_rules,
+    });
     let new_flags = next_manager_flags(flags, enabled, original, others_enabled);
     let new_gate = if enabled { 1u8 } else { original.gate };
-    driver.write(human + HUMAN_FLAGS, &new_flags)?;
-    if let Err(error) = driver.write(gate, &new_gate) {
+    let new_rules = next_rule_flags(current_rules, enabled, original);
+    let rollback = || {
         let _ = driver.write(human + HUMAN_FLAGS, &flags);
         let _ = driver.write(gate, &current_gate);
+        let _ = driver.write(rules, &current_rules);
+    };
+    let written = driver.write(human + HUMAN_FLAGS, &new_flags).and_then(|_| driver.write(gate, &new_gate)).and_then(|_| driver.write(rules, &new_rules));
+    if let Err(error) = written {
+        rollback();
         return Err(error.into());
     }
-    let verified = driver.read::<u32>(human + HUMAN_FLAGS)? == new_flags && driver.read::<u8>(gate)? == new_gate;
+    let verified = driver.read::<u32>(human + HUMAN_FLAGS)? == new_flags && driver.read::<u8>(gate)? == new_gate && driver.read::<u32>(rules)? == new_rules;
     if !verified {
-        let _ = driver.write(human + HUMAN_FLAGS, &flags);
-        let _ = driver.write(gate, &current_gate);
+        rollback();
         return Err(invalid("Registration write readback mismatch; rolled back"));
     }
     Ok(RegistrationState {
         manager_flag: new_flags & REGISTRATION_BIT != 0,
         squad_number_flag: new_flags & SQUAD_NUMBER_BIT != 0,
         competition_gate: new_gate != 0,
+        rule_flag: new_rules & NO_DEADLINE_RULE_BIT != 0,
         original,
     })
 }
@@ -271,6 +306,7 @@ const SESSION_MANAGER: usize = 0x8;
 const SESSION_GATE: usize = 0x362;
 const SESSION_TEAM: usize = 0x368;
 const SESSION_COMP: usize = 0x370;
+const SESSION_RULE_FLAGS: usize = 0x380;
 
 /// A registration screen session of the human manager.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,21 +348,24 @@ pub fn human_registration_sessions(driver: &LinuxMemoryDriver) -> Result<Vec<Reg
     Ok(sessions)
 }
 
-/// Sets the cached gate of `session` (readback, rollback). Returns the previous value.
-pub fn set_session_gate(driver: &LinuxMemoryDriver, session: &RegistrationSession, open: bool) -> Result<u8> {
-    let address = session.address + SESSION_GATE;
+/// Brings an open Registration screen session in line with its stage rules: the cached gate (+0x362)
+/// and `NO_DEADLINE_RULE_BIT` of the copied rule flags (+0x380), in one write with readback and
+/// rollback. Returns the previous `(gate, rule flags)`.
+pub fn set_session_gate(driver: &LinuxMemoryDriver, session: &RegistrationSession, open: bool, no_deadline: bool) -> Result<(u8, u32)> {
     if driver.read_ptr(session.address + SESSION_TEAM)? != session.team || driver.read_ptr(session.address + SESSION_COMP)? != session.comp {
         return Err(invalid("Registration session changed; reopen the Registration screen and retry"));
     }
-    let before = driver.read::<u8>(address)?;
-    let value = u8::from(open);
-    if before == value {
+    let (gate_at, rules_at) = (session.address + SESSION_GATE, session.address + SESSION_RULE_FLAGS);
+    let before = (driver.read::<u8>(gate_at)?, driver.read::<u32>(rules_at)?);
+    let after = (u8::from(open), if no_deadline { before.1 | NO_DEADLINE_RULE_BIT } else { before.1 & !NO_DEADLINE_RULE_BIT });
+    if before == after {
         return Ok(before);
     }
-    driver.write(address, &value)?;
-    if driver.read::<u8>(address)? != value {
-        let _ = driver.write(address, &before);
-        return Err(invalid("Registration session gate readback mismatch; rolled back"));
+    let written = driver.write(gate_at, &after.0).and_then(|_| driver.write(rules_at, &after.1));
+    if written.is_err() || driver.read::<u8>(gate_at)? != after.0 || driver.read::<u32>(rules_at)? != after.1 {
+        let _ = driver.write(gate_at, &before.0);
+        let _ = driver.write(rules_at, &before.1);
+        return Err(invalid("Registration session readback mismatch; rolled back"));
     }
     Ok(before)
 }
@@ -382,7 +421,7 @@ mod tests {
     }
 
     fn original(manager_bits: u32) -> RegistrationOriginal {
-        RegistrationOriginal { gate: 0, manager_bits }
+        RegistrationOriginal { gate: 0, manager_bits, rule_flags: 0 }
     }
 
     #[test]
@@ -403,5 +442,16 @@ mod tests {
     #[test]
     fn disabling_one_competition_keeps_the_shared_bits_while_another_is_enabled() {
         assert_eq!(next_manager_flags(0x0000_0701, false, original(0), true), 0x0000_0701);
+    }
+
+    #[test]
+    fn rule_flags_change_only_the_no_deadline_bit_and_restore_its_original_value() {
+        let unset = RegistrationOriginal { gate: 0, manager_bits: 0, rule_flags: 0x0034 };
+        assert_eq!(next_rule_flags(0x0034, true, unset), 0x0134);
+        assert_eq!(next_rule_flags(0x0134, false, unset), 0x0034);
+        // A competition the game already runs without a deadline keeps the bit on restore.
+        let set = RegistrationOriginal { gate: 1, manager_bits: 0, rule_flags: 0x0332 };
+        assert_eq!(next_rule_flags(0x0332, true, set), 0x0332);
+        assert_eq!(next_rule_flags(0x0332, false, set), 0x0332);
     }
 }

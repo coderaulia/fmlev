@@ -4,9 +4,12 @@
 //! - Club teams: vector at club + 0x18/+0x20; every element is a `TEAM` whose +0x30 is the club.
 //! - A `TEAM` holds several `COMP` pointers in its first 0x1c0 bytes. +0x50 is the current league
 //!   (Persib: Indonesian Super League, Huddersfield: League One, Mallorca: Spanish First Division);
-//!   +0x60/+0x108/+0x118 look like neighbouring or previous-season leagues and +0x98/+0x150 like
-//!   continental competitions (Persib +0x98: Asian Champions League Elite). Only +0x50 is used as
-//!   proof of membership; the other links are reported as "linked, not confirmed" (heuristic).
+//!   +0x60/+0x108/+0x118 look like neighbouring or previous-season leagues. +0x98 is the current
+//!   continental competition (2026-12-06, PID 4253: Man City, Bayern and Arsenal UEFA Champions
+//!   League; Persib and Kawasaki Frontale Asian Champions League Elite, matching their ACL fixture on
+//!   screen; clubs outside continental play have none). +0x150 is something else (Man City: UEFA
+//!   Conference League). +0x50 and +0x98 count as proof of membership; the other links are reported
+//!   as "linked, not confirmed".
 //! - League membership: COMP + 0xb0 -> `ACTUAL_COMP`, stage vector at +0x1c0/+0x1c8; a
 //!   `LEAGUE_STAGE` lists standings rows at +0xc0/+0xc8 and each row's team pointer is at +0x88.
 //!   A club team found in a row is a confirmed member.
@@ -30,6 +33,8 @@ const TEAM_CLUB: usize = 0x30;
 const TEAM_SCAN_BYTES: usize = 0x1c0;
 /// Team + 0x50: the team's current league (matched on three clubs).
 pub const CURRENT_LEAGUE_OFFSET: usize = 0x50;
+/// Team + 0x98: the team's current continental competition (matched on five clubs and one fixture).
+pub const CONTINENTAL_OFFSET: usize = 0x98;
 const COMP_ACT: usize = 0xb0;
 const ACT_STAGES: usize = 0x1c0;
 const STAGE_ROWS: usize = 0xc0;
@@ -139,7 +144,7 @@ pub fn club_competitions_with(driver: &LinuxMemoryDriver, image: &ModuleImage, c
             if !entry.team_links.contains(&link) {
                 entry.team_links.push(link);
             }
-            if offset == CURRENT_LEAGUE_OFFSET {
+            if offset == CURRENT_LEAGUE_OFFSET || offset == CONTINENTAL_OFFSET {
                 entry.confirmed = true;
             }
         }
@@ -250,7 +255,7 @@ mod tests {
             put(addr(comp) + 8, [index, uid, uid]);
         }
         put(addr(&mut team) + 0x60, addr(&mut league) as u64);
-        put(addr(&mut team) + 0x98, addr(&mut cup) as u64);
+        put(addr(&mut team) + 0x150, addr(&mut cup) as u64);
         // League membership through its standings table only (no current-league pointer).
         put(addr(&mut league) + COMP_ACT, addr(&mut act) as u64);
         put(addr(&mut act), act_vt as u64);
@@ -266,7 +271,7 @@ mod tests {
         assert_eq!((found[1].comp_index, found[1].in_league_table, found[1].confirmed), (6, false, false));
 
         // The current-league pointer alone confirms membership.
-        put(addr(&mut team) + 0x98, 0u64);
+        put(addr(&mut team) + 0x150, 0u64);
         put(addr(&mut team) + 0x50, addr(&mut cup) as u64);
         let found = club_competitions_with(&driver(), &image.image(), addr(&mut club)).unwrap();
         assert!(found.iter().all(|c| c.confirmed));
@@ -289,10 +294,14 @@ mod tests {
             put(addr(comp), comp_vt as u64);
             put(addr(comp) + 8, [index, uid, uid]);
         }
-        put(addr(&mut team) + 0x98, addr(&mut linked) as u64);
+        put(addr(&mut team) + 0x150, addr(&mut linked) as u64);
         let image = image.image();
         let mut found = club_competitions_with(&driver(), &image, addr(&mut club)).unwrap();
         assert!(!found[0].confirmed);
+        // The continental link (team + 0x98) is proof on its own.
+        put(addr(&mut team) + CONTINENTAL_OFFSET, addr(&mut linked) as u64);
+        assert!(club_competitions_with(&driver(), &image, addr(&mut club)).unwrap()[0].confirmed);
+        put(addr(&mut team) + CONTINENTAL_OFFSET, 0u64);
         let sessions = [(addr(&mut team), addr(&mut linked)), (addr(&mut team), addr(&mut cup)), (addr(&mut stranger), addr(&mut cup) + 8)];
         merge_session_competitions_with(&driver(), &image, addr(&mut club), &sessions, &mut found).unwrap();
         assert_eq!(found.len(), 2);

@@ -6,7 +6,8 @@
         const name = c.name || `Competition ${c.comp_index}`;
         const gate = c.gate_after === true ? "open" : c.gate_after === false ? "closed" : "no active stage";
         const proof = c.confirmed ? (c.in_league_table ? "league table" : "current league") : "linked, not proven";
-        return `${name}: ${c.action}, gate ${gate} (${proof})${c.reason ? ` - ${c.reason}` : ""}`;
+        const deadline = c.no_deadline_rule === true ? ", no deadline" : "";
+        return `${name}: ${c.action}, gate ${gate}${deadline} (${proof})${c.reason ? ` - ${c.reason}` : ""}`;
       });
     }
 

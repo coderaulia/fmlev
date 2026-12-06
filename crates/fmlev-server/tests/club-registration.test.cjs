@@ -27,14 +27,14 @@ test('enabling sends the club and lists each competition result', async () => {
   const ui = app({ '/api/club/registration': { body: {
     message: 'Registration allowed anytime on 1 competition(s).', manager_flag: true, squad_number_flag: true,
     competitions: [
-      { name: 'Super League', action: 'opened', gate_after: true, confirmed: true, in_league_table: true },
+      { name: 'Super League', action: 'opened', gate_after: true, confirmed: true, in_league_table: true, no_deadline_rule: true },
       { name: 'Champions League', action: 'skipped', gate_after: true, confirmed: false, reason: 'not proven' },
       { name: 'Lower League', action: 'skipped', gate_after: null, confirmed: true, in_league_table: false, reason: 'No active stage' },
     ] } } });
   assert.equal(await ui.run('setClubRegistrationAnytime(true)'), true);
   assert.deepEqual(ui.requests.map(r => [r.url, r.body]), [['/api/club/registration', { club_id: 7, enabled: true }]]);
   const list = ui.els['club-registration-list'].textContent;
-  assert.match(list, /Super League: opened, gate open \(league table\)/);
+  assert.match(list, /Super League: opened, gate open, no deadline \(league table\)/);
   assert.match(list, /Champions League: skipped, gate open \(linked, not proven\) - not proven/);
   assert.match(list, /Lower League: skipped, gate no active stage \(current league\)/);
   assert.match(ui.els['club-registration-status'].textContent, /Manager registration bit on/);

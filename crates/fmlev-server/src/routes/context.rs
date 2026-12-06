@@ -1204,7 +1204,8 @@ pub async fn registration_anytime(
                 "message": if payload.enabled { "Registration allowed anytime. Close and reopen the Registration screen." } else { "Registration rules restored. Close and reopen the Registration screen." },
                 "manager_flag": result.manager_flag,
                 "squad_number_flag": result.squad_number_flag,
-                "competition_gate": result.competition_gate
+                "competition_gate": result.competition_gate,
+                "no_deadline_rule": result.rule_flag
             })),
         ),
         Err(error) => api_error(StatusCode::BAD_REQUEST, error),

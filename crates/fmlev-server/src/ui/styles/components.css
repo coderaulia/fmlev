@@ -364,7 +364,7 @@ input:checked + .slider:before {
 }
 .notice.warn { border-left-color: var(--warning); }
 .notice.error { border-left-color: var(--danger); }
-.unverified-note { font-size: var(--fs-sm); color: var(--warning); }
+.unverified-note { font-size: var(--fs-sm); color: var(--text-dim); }
 
 /* ---- Dense table (alternating rows) ---- */
 .fm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -481,3 +481,57 @@ body.mode-compact-overlay .panel-body { padding: 16px; }
 body.mode-compact-overlay .btn, body.mode-compact-overlay .preset-btn { min-height: 36px; }
 body.mode-compact-overlay .cheat-list { padding: 0; }
 body.mode-compact-overlay .form-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- Folded sections and short help ---- */
+.hint { font-size: 12px; color: var(--text-muted); margin: 0 0 12px; }
+.hint.is-error, .tool-status.is-error { color: #ffb4b4; }
+.muted { color: var(--text-dim); font-weight: 400; }
+.card-title { font-size: var(--fs-lg); font-weight: 700; margin-bottom: 6px; }
+.sub-title { font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.sub-title:not(:first-child) { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); }
+.fold > summary, .more > summary { cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker, .more > summary::-webkit-details-marker { display: none; }
+.fold > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.fold > summary::before, .more > summary::before { content: "▸"; color: var(--accent); }
+.fold[open] > summary::before, .more[open] > summary::before { content: "▾"; }
+.fold-title { font-size: var(--fs-lg); font-weight: 700; }
+.fold-note { font-size: 12px; color: var(--text-dim); }
+.fold > summary:hover .fold-title, .more > summary:hover { color: var(--accent-hover); }
+.fold-body { padding-top: 14px; }
+.panel > .fold > summary { padding: 14px 18px; }
+.panel > .fold > .fold-body { padding: 0; }
+.more { margin: 10px 0; font-size: 12px; color: var(--text-muted); }
+.more > summary { display: flex; gap: 6px; }
+.more p { margin: 8px 0; line-height: 1.6; }
+.tool-row, .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tool-group { padding: 10px 0; border-top: 1px solid var(--border-color); }
+.tool-label { flex: 0 0 84px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.tool-status { min-height: 18px; margin: 6px 0 0; font-size: 12px; color: var(--accent-hover); }
+.check { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; cursor: pointer; }
+.tool-group .check { margin: 0; }
+.input-xs { width: 62px; padding: 5px 8px; }
+.amount-hint { display: block; min-height: 16px; margin-top: 4px; font-size: var(--fs-sm); color: var(--accent-hover); }
+.transfer-fields { display: grid; grid-template-columns: 2fr repeat(3, minmax(0, 1fr)); gap: 12px; }
+.transfer-fields .form-control { width: 100% !important; }
+@media (max-width: 1000px) { .transfer-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.prize-grid { display: grid; gap: 4px; }
+.prize-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13px; }
+.prize-row > :first-child { text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.prize-row .form-control { padding: 5px 10px; font-variant-numeric: tabular-nums; }
+.prize-row output { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.prize-head { font-size: var(--fs-sm); font-weight: 700; color: var(--text-dim); }
+/* Presets without a live write path would only be dead buttons. */
+.player-header-card .preset-btn:disabled { display: none; }
+:is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* An empty required field is a prompt, not an error: red only once something wrong was typed. */
+.form-control.field-missing:placeholder-shown { border-color: var(--border-color); box-shadow: none; }
+/* FM26 has no single happiness value to edit; Profile > Health and happiness has the working tool. */
+.form-group:has(> #contract-happiness:disabled) { display: none; }
+#player-morale-editor { flex-flow: row wrap; align-content: flex-start; gap: 10px; }
+#player-morale-editor > h3, #player-morale-editor > p { width: 100%; }
+#player-morale-editor > p:empty { display: none; }
+
+/* Cheats without a working live write stay out of the way until asked for. */
+#tab-godmode:not(:has(#cheats-show-all:checked)) .cheat-row:has([data-unverified]) { display: none; }

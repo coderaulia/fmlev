@@ -26,15 +26,16 @@
       const loaded = !!prizeBaseline && !!state.activeCompetition && prizeBaseline.id === state.activeCompetition.id;
       if (input) { input.disabled = !loaded; if (!loaded) input.value = ""; }
       const status = document.getElementById("prize-load-status");
-      if (status) status.innerText = loaded ? prizeLoadedText() : prizeNote || "Use Load from game in the bottom bar. Nothing needs to be typed for leagues with a native table.";
+      if (status) { status.innerText = loaded ? prizeLoadedText() : prizeNote || "Press Load from game in the bottom bar to read the prize table."; status.classList.remove("is-error"); }
+      const search = document.getElementById("prize-search");
+      if (search && prizeNote) search.open = true;
+      renderPrizeGrid();
     }
     // FM26 stores base amounts and multiplies them by the league's growth factor on the Rules page.
     function prizeLoadedText() {
-      const { native, prizes } = prizeBaseline, factor = native?.display_factor;
-      const text = "Loaded table. Edits remain pending until Save.";
-      if (!factor || factor === 1) return text;
-      const shown = v => `£${Math.round(v * factor).toLocaleString("en-GB")}`;
-      return `${text} These are stored base amounts: the Rules page shows them x${factor.toFixed(3)} (first ${shown(prizes[0])}, last ${shown(prizes.at(-1))}).`;
+      const factor = prizeBaseline.native?.display_factor;
+      const text = "Change an amount and press Save. You can type 1.5m or 750k.";
+      return !factor || factor === 1 ? text : `${text} FM26 shows amounts x${factor.toFixed(3)} on the Rules page, because the league has grown.`;
     }
     function fillPrizeSelectors(selectors) {
       for (const [id, field] of [["prize-teams", "teams"], ["prize-first", "first_prize"], ["prize-last", "last_prize"], ["prize-tol", "tolerance"]]) {
@@ -56,13 +57,12 @@
       acceptPrizeTable(id, selectors, data);
       return true;
     }
-    // Accepts plain amounts, a pound sign and thousand separators (1,000,000 or 1.000.000), one per line or spaced.
+    // One amount per line or spaced; each may be written as 1500000, 1,500,000, £1.5m or 750k.
     function parsePrizes(text, count) {
       const parts = text.trim().split(/\s+/).filter(Boolean);
       const amounts = parts.map((part, i) => {
-        const plain = part.replace(/^£|[,;]$/g, "");
-        const value = /^\d+$/.test(plain) || /^\d{1,3}(,\d{3})+$/.test(plain) || /^\d{1,3}(\.\d{3})+$/.test(plain) ? Number(plain.replace(/[.,]/g, "")) : NaN;
-        if (!(value <= 2000000000)) throw new Error(`Position ${i + 1}: "${part}" is not a whole GBP amount from 0 to 2,000,000,000`);
+        const value = parseAmount(part.replace(/[,;]$/, ""));
+        if (!(value <= 2000000000)) throw new Error(`Position ${i + 1}: "${part}" is not an amount from 0 to 2,000,000,000`);
         return value;
       });
       if (amounts.length !== count) {
@@ -70,6 +70,59 @@
         throw new Error(`You entered ${amounts.length} amounts, but this league pays ${count} positions: ${amounts.length > count ? "remove" : "add"} ${gap}`);
       }
       return amounts;
+    }
+    // The rows are a view of the list below them, so typing, pasting and the x2 buttons share one Save path.
+    function prizeOnRules(amount) {
+      const factor = prizeBaseline?.native?.display_factor;
+      return Number.isFinite(amount) ? `£${Math.round(amount * (factor || 1)).toLocaleString("en-GB")}` : "Check amount";
+    }
+    function renderPrizeGrid() {
+      const grid = document.getElementById("prize-grid"), tools = document.getElementById("prize-tools");
+      const text = document.getElementById("prize-list")?.value || "";
+      if (tools) tools.hidden = !prizeBaseline;
+      if (!grid) return;
+      if (!prizeBaseline) { grid.innerHTML = ""; return; }
+      const parts = text.trim().split(/\s+/).filter(Boolean);
+      grid.innerHTML = `<div class="prize-row prize-head"><span>Pos</span><span>Amount (£)</span><span>Rules page shows</span></div>` + prizeBaseline.prizes.map((_, i) => {
+        const amount = parseAmount(parts[i]);
+        const shown = Number.isFinite(amount) ? amount.toLocaleString("en-GB") : "";
+        return `<label class="prize-row"><span>${i + 1}</span><input class="form-control" inputmode="decimal" autocomplete="off" aria-label="Prize for position ${i + 1}" value="${shown}" oninput="editPrizeRow()" onblur="tidyAmount(this)"><output>${prizeOnRules(amount)}</output></label>`;
+      }).join("");
+      prizeListStatus();
+    }
+    function prizeListStatus() {
+      const status = document.getElementById("prize-load-status");
+      if (!status || !prizeBaseline) return;
+      try { parsePrizes(document.getElementById("prize-list")?.value || "", prizeBaseline.prizes.length); status.innerText = prizeLoadedText(); status.classList.remove("is-error"); }
+      catch (error) { status.innerText = `${error.message}.`; status.classList.add("is-error"); }
+    }
+    function editPrizeRow() {
+      const rows = [...document.querySelectorAll("#prize-grid label.prize-row")];
+      const inputs = rows.map(row => row.querySelector("input"));
+      document.getElementById("prize-list").value = inputs.map(input => input.value.replace(/\s+/g, "") || "?").join("\n");
+      rows.forEach((row, i) => {
+        const amount = parseAmount(inputs[i].value);
+        row.querySelector("output").textContent = prizeOnRules(amount);
+        inputs[i].classList.toggle("field-missing", !(amount <= 2000000000));
+      });
+      prizeListStatus();
+      SaveBar.markDirty("competition");
+    }
+    function editPrizeList() { renderPrizeGrid(); SaveBar.markDirty("competition"); }
+    function setPrizeList(amounts) {
+      document.getElementById("prize-list").value = amounts.join("\n");
+      editPrizeList();
+    }
+    function pastePrizes(event) {
+      const text = event.clipboardData?.getData("text") || "";
+      if (!prizeBaseline || text.trim().split(/\s+/).length < 2) return;
+      event.preventDefault();
+      document.getElementById("prize-list").value = text.trim();
+      editPrizeList();
+    }
+    function scalePrizes(factor) {
+      try { setPrizeList(parsePrizes(document.getElementById("prize-list").value, prizeBaseline.prizes.length).map(v => Math.min(2000000000, Math.round(v * factor)))); }
+      catch (error) { showToast(error.message, "warning"); }
     }
     function prizeChanges() {
       if (!prizeBaseline || !state.activeCompetition || prizeBaseline.id !== state.activeCompetition.id) return [];

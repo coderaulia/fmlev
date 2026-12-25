@@ -101,7 +101,7 @@ The table distinguishes native API capabilities from the guarded web editor. Opt
 
 | Area | What you can do live | Notes |
 | --- | --- | --- |
-| **Players** | Native attributes, positions and feet, CA/PA, birth date and morale | Edit morale in Quick Tools after reading it. Live fitness and sharpness edits are disabled after a failed live test. Happiness and injuries have no supported writer. |
+| **Players** | Native attributes, positions and feet, CA/PA, birth date and morale | Edit morale in Quick Tools after reading it. Healing (injury, condition, sharpness) and removing unhappiness are experimental and not yet checked in game. |
 | **Contract extension** | Extend expiry by 1–10 years (`POST /api/player/contract/extend`) | Same date, later year; loaned-out players extend the parent contract; shows after the next day |
 | **Contract termination** | Confirm Terminate in Player → Contract, or call `POST /api/player/contract/terminate` | Earlier screen and day-tick tests passed. Standalone save/reload is unconfirmed. |
 | **Free-agent signing** | Unavailable in the editor. `POST /api/transfer/sign` returns 501. | Requires FM26 to create the contract. |
@@ -131,11 +131,11 @@ The table distinguishes native API capabilities from the guarded web editor. Opt
 | **Reads** | Club, nation and competition overviews, FIFA ranking, reputation text | Screen-independent discovery via native records |
 
 **Remaining frontiers & limits**:
-1. **Player loans and welfare.** Loan creation and immediate recall need a verified game-managed path. Happiness, fitness, sharpness, injuries and clearing promises remain unavailable.
+1. **Player loans and welfare.** Loan creation and immediate recall need a verified game-managed path. Healing and removing unhappiness are experimental. Clearing promises remains unavailable.
 2. **In-match simulation rules**: Dynamic stage registration caps are writable, but matchday in-play rules (substitutions count, bench slots, VAR toggles) reside in static competition rule blueprints.
 3. **Unmapped club & nation fields**: Club board patience and fan confidence remain unmapped. Nation tax rate, corruption index, languages, and FIFA world ranking points are unmapped.
 
-> ⚠️ **Never edit a player's injury vector.** An emptied vector for an injured player crashes FM26 on the next day and the damage is saved into the career.
+> ⚠️ **Never empty or resize a list the game owns, and never write player + 0x248.** Clearing it crashed FM26 on the next day and the damage was saved into the career.
 > Always test on a throwaway save, and Save As a new file after live edits.
 
 The server only accepts requests from `localhost` / `127.0.0.1` pages (foreign `Origin`/`Host` headers are rejected), because the service includes routes that write game memory.

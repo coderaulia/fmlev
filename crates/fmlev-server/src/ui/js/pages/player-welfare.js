@@ -15,7 +15,27 @@
       const current = playerWelfare?.player_id === state.activePlayer?.id ? playerWelfare : null;
       const busy = !state.connected || !state.activePlayer || !!playerWelfareRequest;
       ["player-heal", "player-clear-unhappiness"].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = busy; });
+      if (current && state.connected) renderPlayerFitness(state.activePlayer);
       if (status) status.innerText = message || (current ? welfareText(current.welfare) : "Read the player's injuries, fitness and unhappiness.");
+    }
+
+    // Injury badge and fitness bars. Live values come only from the native read, never from placeholders.
+    function renderPlayerFitness(player) {
+      const native = playerWelfare?.player_id === player.id ? playerWelfare.welfare : null;
+      const known = !state.connected || !!native;
+      const values = state.connected ? { condition: native?.condition, sharpness: native?.match_sharpness } : player;
+      const injured = state.connected ? native?.injuries.length > 0 : player.is_injured;
+      const badge = document.getElementById("player-injury");
+      if (badge) {
+        badge.className = `pill-badge ${!known ? "badge-muted" : injured ? "badge-injured" : "badge-fit"}`;
+        badge.innerText = !known ? "Fitness not read" : injured ? "🩹 Injured" : "💚 Not injured";
+      }
+      for (const key of ["condition", "sharpness"]) {
+        const percent = known ? `${Math.round((values[key] ?? 0) / 100)}%` : null;
+        const text = document.getElementById(`disp-${key}-pct`), bar = document.getElementById(`fill-${key}`);
+        if (text) text.innerText = percent ?? "—";
+        if (bar) bar.style.width = percent ?? "0%";
+      }
     }
 
     function clearPlayerWelfare() {
@@ -31,7 +51,7 @@
     }
 
     // Shared by Read and the two actions: ignores answers for a player who is no longer open.
-    async function runPlayerWelfare(job) {
+    async function runPlayerWelfare(job, quiet = false) {
       const player = state.activePlayer;
       if (!state.connected || !player?.id) { showToast("Attach to FM26 and open a player first", "error"); return false; }
       if (playerWelfareRequest) return false;
@@ -47,7 +67,7 @@
         return true;
       } catch (error) {
         message = `Unavailable: ${error.message}`;
-        showToast(error.message, "error");
+        if (!quiet) showToast(error.message, "error");
         return false;
       } finally {
         playerWelfareRequest = null;
@@ -56,7 +76,7 @@
     }
 
     function readWelfare(player) { return requestWelfare("/api/player/welfare", "POST", { player_id: player.id }); }
-    function loadPlayerWelfare() { return runPlayerWelfare(async player => [await readWelfare(player)]); }
+    function loadPlayerWelfare(quiet) { return runPlayerWelfare(async player => [await readWelfare(player)], quiet); }
 
     const WELFARE_ACTIONS = {
       heal: { ask: "heal the injuries and restore the fitness of", done: "Healed. FM26 ends the injury when you continue to the next day." },

@@ -18,11 +18,11 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Tool | Status | Our path / plan | Lead from FM26 Studio |
 |---|---|---|---|
 | Inspire (Max Morale) | done | `morale` preset, record+0x124 (= ACTUAL_PLAYER+0x26c) = 20, screen-verified | P+0x26c = 20 (same field) |
-| Heal Player | unavailable live | The legacy preset reported success without changing the tested player. Verify condition and sharpness offsets before enabling it. Never edit the injury vector (P+0x248). | condition P+0x258, jadedness P+0x25a = 0, sharpness P+0x25c, morale, P+0x21a = 0 (unknown; map first) |
+| Heal Player | experimental | `PUT /api/player/welfare {action: "heal"}` shortens the injury so FM26 ends it on the next day, and sets condition, sharpness and jadedness. The injury list is never resized. Not checked in game. | A+0xf8 list, A+0x258/+0x25a/+0x25c |
 | Max Match Fitness | discovery | Verify condition, sharpness and jadedness before exposing writes | P+0x258/+0x25a/+0x25c |
 | Destroy | partial | Morale part only: the player morale editor (set 1) and the squad tool `destroy` (morale 1). The condition drain waits for a verified condition offset. | UI "demoralize and drain condition" |
 | Freeze Player | todo | Server-side job that re-writes chosen verified fields every ~1.5 s while enabled. Stops on detach or identity mismatch. | `PlayerFreezerService`, 1.5 s timer |
-| Remove Unhappiness | unavailable live | The FM Studio contract edits left the in-game happiness score unchanged through a day tick and reload. FM26’s native action requires game context. Its writable source remains unconfirmed. | `RemovePlayerUnhappiness` |
+| Remove Unhappiness | experimental | `clear_unhappiness` ends the contract's open unhappiness events with today's date, as the game's own worker does. Not checked in game. | contract+0x30 ring |
 | Remove Ban & Suspensions | todo | Scalar-only zeroing of ban record fields (+0x16 u16, +0x18/+0x1a/+0x1c/+0x1d). Their removal of the record from the list is **blocked**. | `ClearPlayerBansAndSuspensions` |
 | Trained at Club (HGC) / Trained at Nation (HGN) | opt-in | Mastantuono’s club and nation records showed Fully Eligible after reload. A full list requires the approved remote allocation. Registration enforcement and later resizing remain unverified. | `EnsureHomeGrownStatus` |
 | Register for UEFA | todo | Map per-player continental registration. We only have the manager bypass bit 0x100 today. | `RegisterPlayerForUefa` |
@@ -36,9 +36,9 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 
 | Key | Status | Our path / plan | Lead |
 |---|---|---|---|
-| Heal Squad | unavailable live | Shares the unverified player fitness layout | as Heal |
+| Heal Squad | experimental | `POST /api/club/welfare {action: "heal"}`, one transaction per player. Not checked in game. | as Heal |
 | Inspire Squad | partial | `POST /api/club/squad-tool {club_id, tool: "inspire"}` and the `morale_squad` preset; works for any club with a validated first-team member. Whole-squad run not checked live. | P+0x26c |
-| Remove Unhappiness (squad) | todo | After the player version is mapped | `RemoveSquadUnhappiness` |
+| Remove Unhappiness (squad) | experimental | `POST /api/club/welfare {action: "clear_unhappiness"}`. Not checked in game. | `RemoveSquadUnhappiness` |
 | Destroy Rivals | partial | `POST /api/club/squad-tool {club_id, tool: "destroy"}`: morale 1 for every player of any club. Condition drain pending. Not checked live. | `BtnDestroySquad` |
 | Max Fitness | todo | Squad version of Max Match Fitness | `MaxMatchFitness` |
 | Tactical Familiarity | done | `POST /api/player/familiarity {squad}`, verified in game | - |

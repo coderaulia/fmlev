@@ -3,6 +3,10 @@
     let competitionBaseline = null;
     let competitionRead = null;
     let competitionReadEpoch = 0;
+    // The live game stores 1-200; the offline demo data uses 1-10,000.
+    function competitionReputationMax() { return state.connected && competitionBaseline?.reputation <= 200 ? 200 : 10000; }
+    function competitionReputationText(value) { const max = competitionReputationMax(); return `${value.toLocaleString()} / ${max.toLocaleString()}`; }
+    function competitionStars(value) { return getReputationStars(value * 10000 / competitionReputationMax()); }
     function renderCompetitionValues() {
       const comp = state.activeCompetition;
       const value = competitionBaseline?.id === comp?.id ? competitionBaseline.reputation : null;
@@ -12,9 +16,9 @@
       const input = document.getElementById("comp-reputation");
       if (input) { input.value = valid ? value : ""; input.disabled = !valid; }
       const set = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
-      set("comp-rep-num", valid ? `${value.toLocaleString()} / 10,000` : "Unavailable");
-      set("comp-rep-stars", valid ? getReputationStars(value) : "—");
-      set("competition-rule-status", "Match and squad rule edits are unavailable here. Registration actions are staged below.");
+      set("comp-rep-num", valid ? competitionReputationText(value) : "Unavailable");
+      set("comp-rep-stars", valid ? competitionStars(value) : "—");
+      set("competition-rule-status", "Match and squad rules cannot be edited yet.");
       const live = state.liveCompetitions?.[comp?.id];
       set("competition-info-teams", live?.number_of_teams > 0 ? live.number_of_teams : "Unavailable");
       set("competition-info-season", live?.season_name || "Unavailable");
@@ -63,8 +67,8 @@
     function handleCompRepChange(value) {
       state.competitionDirty = true; SaveBar.markDirty("competition");
       const rep = Number(value), text = document.getElementById("comp-rep-num"), stars = document.getElementById("comp-rep-stars");
-      if (text) text.innerText = Number.isInteger(rep) && rep > 0 && rep <= 10000 ? `${rep.toLocaleString()} / 10,000` : "Unavailable";
-      if (stars) stars.innerText = rep > 0 && rep <= 10000 ? getReputationStars(rep) : "—";
+      if (text) text.innerText = Number.isInteger(rep) && rep > 0 && rep <= competitionReputationMax() ? competitionReputationText(rep) : "Unavailable";
+      if (stars) stars.innerText = rep > 0 && rep <= competitionReputationMax() ? competitionStars(rep) : "—";
     }
     function competitionFieldChanges() {
       const input = document.getElementById("comp-reputation");
@@ -76,7 +80,7 @@
       const changes = competitionFieldChanges();
       if (!changes.length) { state.competitionDirty = false; return true; }
       const input = document.getElementById("comp-reputation"), value = Number(input.value);
-      if (input.value === "" || !Number.isInteger(value) || value < 1 || value > 10000) throw new Error("Reputation must be a whole number from 1 to 10,000");
+      if (input.value === "" || !Number.isInteger(value) || value < 1 || value > competitionReputationMax()) throw new Error(`Reputation must be a whole number from 1 to ${competitionReputationMax().toLocaleString()}`);
       const id = state.activeCompetition.id, submitted = { ...state.activeCompetition, reputation: value };
       competitionReadEpoch++;
       const res = await fetch("/api/competition/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(submitted) });

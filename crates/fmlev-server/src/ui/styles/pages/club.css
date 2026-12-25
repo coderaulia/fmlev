@@ -246,3 +246,22 @@ body.mode-compact-overlay #tab-club [style*="grid-template-columns"] { grid-temp
 .debt-table th, .debt-table td { padding: 6px 8px; text-align: left; border-top: 1px solid var(--border-color); white-space: nowrap; }
 .debt-input { width: 130px; min-width: 0; }
 #club-debts-card .staff-experimental-toggle { margin-left: 0; }
+
+/* Everyday tools on the left, facilities on the right, folded detail sections below. */
+#tab-club.active { align-items: start; }
+#tab-club > #club-registration-card { grid-column: 1; grid-row: 4; }
+#tab-club > #squad-tools-card { grid-column: 1; grid-row: 5; }
+#tab-club > #club-facilities-card { grid-row: 3 / span 3; }
+#tab-club > .card:has(> .fold), .entity-page > .card:has(> .fold) { grid-column: 1 / -1; }
+/* The last of the three rows beside the tall prize card takes the spare height, so the cards stay together. */
+#tab-competition.active { grid-template-rows: auto auto auto 1fr; }
+.entity-page > #prize-card { grid-row: 2 / span 3; }
+body.mode-compact-overlay .entity-page > #prize-card { grid-row: auto; }
+@media (max-width: 1000px) { .entity-page > #prize-card { grid-row: auto; } }
+body.mode-compact-overlay #tab-club > :is(#club-registration-card, #squad-tools-card, #club-facilities-card) { grid-column: auto; grid-row: auto; }
+@media (max-width: 1000px) { #tab-club > :is(#club-registration-card, #squad-tools-card, #club-facilities-card) { grid-column: auto; grid-row: auto; } }
+.entity-page > .player-header-card { order: -2; }
+.entity-page > [id$="live-unavailable"] { order: -1; }
+#tab-nation > #nation-macro-card { grid-row: span 2; }
+body.mode-compact-overlay #tab-nation > #nation-macro-card { grid-row: auto; }
+@media (max-width: 1000px) { #tab-nation > #nation-macro-card { grid-row: auto; } }

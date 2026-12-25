@@ -35,6 +35,7 @@
     "js/core/search.js",
     "js/core/input-guard.js",
     "js/core/tools.js",
+    "js/core/auto-read.js",
     "js/pages/staff.js",
     "js/pages/scout.js",
     "js/pages/eligibility.js",

@@ -1,7 +1,6 @@
     // Competition extras and awards. Native reads; edits require opt-in and confirmation.
     // Each editor has its own Apply button.
     let compxDetailsBaseline = null;
-    let compxPrizeBaseline = null;
     let compxAward = null;
     const COMPX_DETAIL_FIELDS = [
       ["original_reputation", "compx-orig-rep"], ["trophy_type", "compx-trophy"], ["lowest_category", "compx-lowcat"],
@@ -32,13 +31,10 @@
     function compxRenderEnabled() {
       const on = compxEnabled();
       const details = on && compxMatches(compxDetailsBaseline?.identity);
-      const prizes = on && compxMatches(compxPrizeBaseline?.identity);
       const set = (id, enabled) => { const el = document.getElementById(id); if (el) el.disabled = !enabled; };
       set("compx-apply-details", details);
-      set("compx-apply-prizes", prizes);
       set("compx-apply-award", on && !!compxAward);
       for (const [field, id] of COMPX_DETAIL_FIELDS) set(id, details && compxDetailsBaseline?.[field] != null);
-      for (const id of ["compx-prize-list"]) set(id, prizes);
       for (const [id, key] of [["compx-award-name", "name"], ["compx-award-short", "short_name"], ["compx-award-rep-a", "reputation_candidate_a"], ["compx-award-rep-b", "reputation_candidate_b"]]) {
         set(id, on && compxAward?.[key]?.value != null);
       }
@@ -88,52 +84,6 @@
         compxFillDetails(data.details, identity);
         compxSetText("compx-status", `${data.message} (experimental, unverified in game)`);
         showToast("Competition details written", "success");
-        return true;
-      } catch (error) { return compxFail(error); }
-    }
-    async function compxLoadPrizes() {
-      const previous = compxPrizeBaseline;
-      let identity;
-      try {
-        identity = compxIdentity();
-        const data = await compxPost("/api/competition/prizes/native", identity);
-        if (!compxMatches(identity)) return false;
-        const table = data.tables?.[0];
-        if (!table) throw new Error("No native prize table for this competition");
-        compxPrizeBaseline = { identity, stage_index: table.stage_index, amounts: [...table.amounts], several: data.tables.length > 1 };
-        const input = document.getElementById("compx-prize-list");
-        if (input) input.value = table.amounts.join("\n");
-        compxSetText("compx-prize-note", `${table.positions} positions at stage ${table.stage_index}${compxPrizeBaseline.several ? " (several league stages; only the first is shown)" : ""}. Read from memory, season-end payout source unconfirmed.`);
-        compxRenderEnabled();
-        return true;
-      } catch (error) {
-        if (compxPrizeBaseline === previous && (!identity || compxMatches(identity))) {
-          compxPrizeBaseline = null;
-          compxRenderEnabled();
-          compxSetText("compx-prize-note", `Unavailable: ${error.message}`);
-        }
-        return compxFail(error);
-      }
-    }
-    async function compxApplyPrizes() {
-      try {
-        if (!compxEnabled()) throw new Error("Tick the experimental checkbox first");
-        const baseline = compxPrizeBaseline;
-        if (!compxMatches(baseline?.identity)) throw new Error("Read the native prize table for the selected competition first");
-        const raw = document.getElementById("compx-prize-list")?.value || "";
-        const amounts = raw.trim().split(/\s+/).filter(Boolean).map(Number);
-        if (amounts.length !== baseline.amounts.length || amounts.some(v => !Number.isInteger(v) || v < 0 || v > 2000000000)) {
-          throw new Error(`Enter exactly ${baseline.amounts.length} whole GBP amounts from 0 to 2,000,000,000`);
-        }
-        if (amounts.every((v, i) => v === baseline.amounts[i])) throw new Error("Nothing changed");
-        if (!compxConfirm("Write the prize table to game memory? The edited value can appear in Rules. The actual season-end payout is unconfirmed.")) return false;
-        const data = await compxPost("/api/competition/prizes/native/update", { ...baseline.identity, stage_index: baseline.stage_index, prizes: amounts, experimental: true });
-        if (!compxMatches(baseline.identity) || compxPrizeBaseline !== baseline) return true;
-        compxPrizeBaseline = { ...baseline, amounts: [...data.table.amounts] };
-        const input = document.getElementById("compx-prize-list");
-        if (input) input.value = data.table.amounts.join("\n");
-        compxSetText("compx-prize-note", data.message);
-        showToast("Prize table written", "success");
         return true;
       } catch (error) { return compxFail(error); }
     }

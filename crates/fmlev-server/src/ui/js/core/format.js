@@ -39,6 +39,13 @@
       const n = Number(cleaned);
       return cleaned === "" || !Number.isFinite(n) ? null : displayToRaw(n, kind);
     }
+    // Typed amounts in GBP: 1500000, 1,500,000, 1.500.000, £1.5m, 750k. NaN when it is not a whole amount.
+    function parseAmount(text) {
+      const s = String(text ?? "").trim().toLowerCase().replace(/^£\s*/, "");
+      const short = /^(\d+(?:[.,]\d+)?)\s*(k|m|bn?)$/.exec(s);
+      if (short) return Math.round(Number(short[1].replace(",", ".")) * { k: 1e3, m: 1e6, b: 1e9, bn: 1e9 }[short[2]]);
+      return /^\d+$/.test(s) || /^\d{1,3}(,\d{3})+$/.test(s) || /^\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replace(/[.,]/g, "")) : NaN;
+    }
     // Money inputs (data-money="wage|money") show display units but remember the raw native baseline,
     // so an untouched control returns the exact native value even when display rounding differs.
     function setMoneyInput(el, raw) {

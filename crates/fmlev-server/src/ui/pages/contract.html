@@ -10,12 +10,12 @@
             <div class="form-group">
               <label class="form-label" for="contract-wage">
                 <span data-money-label="Contract wage" data-money-kind="wage">Contract wage</span>
-                <span id="currency-symbol-label"></span>
+                <span id="currency-symbol-label" hidden></span>
               </label>
               <div class="inline-field">
                 <input title="Stored natively as GBP per week; shown in your wage period" id="contract-wage" data-money="wage" type="number" class="form-control" placeholder="Unavailable" onchange="autoSaveContract('wage_per_week')" oninput="autoSaveContract('wage_per_week')">
-                <button class="btn btn-sm" onclick="adjustWage(50000)" data-step-raw="50000" data-step-kind="wage">+50k</button>
-                <button class="btn btn-sm" onclick="adjustWage(-50000)" data-step-raw="-50000" data-step-kind="wage">-50k</button>
+                <button class="btn btn-sm" onclick="adjustWage(500)" data-step-raw="500" data-step-kind="wage">+500</button>
+                <button class="btn btn-sm" onclick="adjustWage(-500)" data-step-raw="-500" data-step-kind="wage">-500</button>
               </div>
             </div>
 
@@ -63,7 +63,7 @@
             </div>
           </div>
           <div class="presets-bar">
-            <span class="presets-label">Staged presets</span>
+            <span class="presets-label">Quick changes</span>
             <button class="preset-btn" onclick="applyPlayerPreset('extend_contract')">+5 years extension</button>
             <button id="contract-free-release-preset" class="preset-btn" data-money-tpl onclick="applyPlayerPreset('free_release')">{m:0} release clause</button>
             <button class="preset-btn" onclick="applyPlayerPreset('morale')">Max morale</button>
@@ -74,50 +74,41 @@
       <!-- Native contract and transfer actions: run immediately when clicked, not part of the Save bar. -->
       <div id="transfer-actions-card" class="panel">
         <div class="panel-head">
-          <span>Native transfer and contract actions</span>
+          <span>Transfer and release</span>
           <span class="pill pill-warn">Back up first</span>
         </div>
         <div class="panel-body">
-          <p class="hint">
-            Release a player as a free agent or move a contracted player to another club. The destination first team
-            needs a spare slot. Each action asks for confirmation. Keep a backup save.
-            Free-agent signing, instant loan recall, new loans and pending-transfer scheduling are unavailable.
-          </p>
-          <div class="transfer-required" role="note">
-            <b>Required for Move</b> — target club * (pick it by name), yearly wage *, expiry year *.
-            <b>Optional</b> — transfer fee.
-            Terminate needs no fields.
-          </div>
-          <div class="transfer-row">
-            <div class="transfer-group">
-              <button id="btn-terminate-contract" disabled class="btn btn-danger" onclick="terminateContract()">Terminate contract (free agent)</button>
-              <button id="btn-terminate-loan" disabled data-unverified="true" class="btn" onclick="terminateLoan()">Recall from loan</button>
-            </div>
-            <div class="transfer-group">
-              <span class="club-picker" style="position: relative; display: inline-block;">
-                <input id="transfer-target-club-search" type="text" autocomplete="off" required aria-required="true" class="form-control" placeholder="Target club * (type a name)" style="width: 240px;" aria-label="Target club (required): type a club name" aria-controls="transfer-target-club-results" oninput="searchTransferClubs(this.value)" onkeydown="transferClubKey(event)">
+          <h4 class="sub-title">Move to another club</h4>
+          <div class="transfer-fields">
+            <div class="form-group"><label class="form-label" for="transfer-target-club-search">Target club *</label>
+              <span class="club-picker" style="position: relative; display: block;">
+                <input id="transfer-target-club-search" type="text" autocomplete="off" required aria-required="true" class="form-control" placeholder="Type a club name" aria-label="Target club (required): type a club name" aria-controls="transfer-target-club-results" oninput="searchTransferClubs(this.value)" onkeydown="transferClubKey(event)">
                 <select id="transfer-target-club-results" size="6" class="form-control" style="display:none; position: absolute; left: 0; top: 100%; z-index: 20; width: 320px;" aria-label="Matching clubs" onchange="pickTransferClub(this.value)" onclick="pickTransferClub(this.value)"></select>
               </span>
               <input id="transfer-target-club-id" type="hidden">
-              <span id="transfer-space-note" class="unverified-note"></span>
-            </div>
-            <div class="transfer-group">
-              <input id="transfer-sign-wage" type="number" min="26" required aria-required="true" class="form-control" placeholder="Yearly wage (raw GBP) *" style="width: 190px;" aria-label="Yearly wage in raw GBP (required)" oninput="updateTransferButtons()">
-              <input id="transfer-sign-year" type="number" min="2000" max="2100" required aria-required="true" class="form-control" placeholder="Expiry year *" style="width: 130px;" aria-label="Contract expiry year (required)" oninput="updateTransferButtons()">
-              <input id="transfer-fee" type="number" min="1" max="2147483647" class="form-control" placeholder="Fee (raw GBP, optional)" style="width: 190px;" aria-label="Transfer fee in raw GBP (optional, Move only)" oninput="updateTransferButtons()">
-            </div>
-            <div class="transfer-group">
-              <button id="btn-move-player" disabled class="btn" onclick="movePlayer()">Move player</button>
-              <button id="btn-sign-free-agent" disabled data-unverified="true" class="btn" title="Unavailable. FM26 must create the contract.">Sign free agent</button>
-            </div>
+              <span id="transfer-space-note" class="unverified-note"></span></div>
+            <div class="form-group"><label class="form-label" for="transfer-sign-wage">Yearly wage (£) *</label>
+              <input id="transfer-sign-wage" type="text" inputmode="decimal" data-amount autocomplete="off" required aria-required="true" class="form-control" placeholder="e.g. 250k" aria-label="Yearly wage in GBP (required)" oninput="updateTransferButtons()"></div>
+            <div class="form-group"><label class="form-label" for="transfer-sign-year">Contract until *</label>
+              <input id="transfer-sign-year" type="number" min="2000" max="2100" required aria-required="true" class="form-control" placeholder="e.g. 2032" aria-label="Contract expiry year (required)" oninput="updateTransferButtons()"></div>
+            <div class="form-group"><label class="form-label" for="transfer-fee">Transfer fee (£)</label>
+              <input id="transfer-fee" type="text" inputmode="decimal" data-amount autocomplete="off" class="form-control" placeholder="e.g. 1.5m" aria-label="Transfer fee in GBP (optional, Move only)" oninput="updateTransferButtons()"></div>
+          </div>
+          <div class="tool-row">
+            <button id="btn-move-player" disabled class="btn btn-primary" onclick="movePlayer()">Move player</button>
+            <span hidden><button id="btn-sign-free-agent" disabled data-unverified="true" class="btn" title="Unavailable. FM26 must create the contract.">Sign free agent</button><button id="btn-terminate-loan" disabled data-unverified="true" class="btn" onclick="terminateLoan()">Recall from loan</button></span>
           </div>
           <p id="transfer-missing-note" class="unverified-note"></p>
-          <p class="unverified-note">Move uses the target club's first team and replaces the player's current wage and expiry. Enter the yearly wage in raw GBP. The game stores it as a weekly amount. A move fee debits the buying club's balance and credits the selling club's balance.</p>
+          <p class="hint">The player joins the first team, which needs a free squad slot. The new wage and expiry replace the current ones. The fee goes from the buying club's balance to the seller's.</p>
+          <h4 class="sub-title">End the contract</h4>
+          <div class="tool-row"><button id="btn-terminate-contract" disabled class="btn btn-danger" onclick="terminateContract()">Release as free agent</button></div>
         </div>
       </div>
 
       <div class="panel" id="player-loan-card">
-        <div class="panel-head"><span>Active loan</span></div>
+        <details class="fold" data-load="loadPlayerLoan">
+          <summary><span class="fold-title">Active loan</span><span class="fold-note">End a loan early</span></summary>
+          <div class="fold-body">
         <div class="panel-body">
           <p class="hint">Schedule an earlier end for an existing loan. FM26 returns the player when it processes that date.</p>
           <div class="transfer-group">
@@ -128,10 +119,14 @@
           </div>
           <p id="player-loan-status" class="unverified-note" aria-live="polite">Read the selected player's loan.</p>
         </div>
+          </div>
+        </details>
       </div>
 
       <div class="panel" id="player-promises-card">
-        <div class="panel-head"><span>Active promises</span></div>
+        <details class="fold" data-load="loadPlayerPromise">
+          <summary><span class="fold-title">Active promises</span><span class="fold-note">Move a promise deadline</span></summary>
+          <div class="fold-body">
         <div class="panel-body">
           <p class="hint">Open Squad → Promises in FM26, then read the selected player here. You can extend a matched loan-move promise deadline.</p>
           <div class="transfer-group">
@@ -142,14 +137,15 @@
           </div>
           <p id="player-promise-status" class="unverified-note" aria-live="polite">Read the selected player's active promise.</p>
         </div>
+          </div>
+        </details>
       </div>
 
       <!-- Homegrown (trained at club / nation): relationship records. Reads are safe; writes are experimental. -->
       <div id="homegrown-card" class="panel">
-        <div class="panel-head">
-          <span>Homegrown status (trained at club / nation)</span>
-          <span class="pill pill-warn">Experimental</span>
-        </div>
+        <details class="fold">
+          <summary><span class="fold-title">Homegrown status</span><span class="fold-note">Trained at club or nation · experimental</span></summary>
+          <div class="fold-body">
         <div class="panel-body">
           <p class="hint">Shows the clubs and nations the game records as "trained at" for this player. Club and nation edits survived a day tick and save/reload in a throwaway save.</p>
           <p><b>Trained at club:</b> <span id="homegrown-clubs">Unavailable</span></p>
@@ -165,20 +161,26 @@
           </div>
           <p class="unverified-note">Adds the player's current club or the nation of that club as a training record. Existing records are never changed. When the player's list is full, a new list is allocated inside the game process and swapped in; the game may later free or reuse it, which can crash the game. Buttons stay disabled until the club or nation can be resolved.</p>
         </div>
+          </div>
+        </details>
       </div>
       <div id="player-deals-card" class="panel">
-        <div class="panel-head"><span>Player transfer deals</span></div>
+        <details class="fold" data-load="loadPlayerDeals">
+          <summary><span class="fold-title">Transfer deals</span><span class="fold-note">Offers for this player</span></summary>
+          <div class="fold-body">
         <div class="panel-body">
           <button class="btn btn-sm" onclick="loadClubDeals('player')">Read player deals</button>
           <label><input id="player-deals-experimental" type="checkbox" onchange="updateClubDealControls('player')"> Enable headline fee editing (throwaway save only)</label>
           <p id="player-deals-status" aria-live="polite">Read the selected player's deals.</p>
           <div class="table-wrap">
-            <table>
+            <table class="fm-table">
               <thead><tr><th>Player</th><th>Direction</th><th>Teams</th><th>Status</th><th>Fee</th><th>Recorded join date</th><th>Edit fee</th></tr></thead>
               <tbody id="player-deals-rows"><tr><td colspan="7">No deals loaded</td></tr></tbody>
             </table>
           </div>
         </div>
+          </div>
+        </details>
       </div>
     </section>
 

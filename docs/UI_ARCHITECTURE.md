@@ -176,3 +176,7 @@ Overlay notifications stay centered inside the compact editor rather than at the
 The active navigation item scrolls into view on navigation or when compact mode is enabled.
 Player summary facts bind to fields present in the API; missing reputation/value/measurements remain
 unavailable. Unsupported contract controls and unread position/attribute values cannot become writes.
+
+## Automatic reads and amounts
+
+`js/core/auto-read.js` reads the open entity once per page visit and reads a `details.fold[data-load]` section when it is expanded. Add new detail sections as folds with `data-load="loaderName"`. Inputs with `data-amount` accept short amounts through `parseAmount`. Prize rows mirror the `#prize-list` textarea, which stays the source for Save.

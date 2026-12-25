@@ -71,7 +71,7 @@
               <div class="metric-bar-bg"><div id="fill-sharpness" class="metric-bar-fill sharpness" style="width: 0%;"></div></div>
             </div>
           </div>
-          <p class="unverified-note profile-note">Name, nationality and club are read-only here: there is no verified write path for them. Date of birth is the native value (age is the game's own figure and follows the next day tick); the edit is not yet confirmed on the game's screens.</p>
+          <p class="unverified-note profile-note">Name, nationality and club cannot be changed here. A new date of birth shows after the next day.</p>
         </aside>
 
         <!-- Right column: attributes and quick actions -->
@@ -129,21 +129,21 @@
                   <button class="preset-btn" onclick="applyPlayerPreset('boost_all_2')">+2 attributes</button>
                 </div>
               </div>
-              <div class="quick-action-group" id="player-morale-editor">
-                <h3><label for="player-morale-value">Player morale</label></h3>
-                <input id="player-morale-value" type="number" min="1" max="20" step="1" class="form-control" disabled>
-                <button class="btn btn-sm" onclick="loadPlayerMorale()">Read</button>
-                <button id="player-morale-apply" class="btn btn-sm" onclick="applyPlayerMorale()" disabled>Apply now</button>
-                <p id="player-morale-status" class="unverified-note" aria-live="polite">Read morale from FM26 to edit.</p>
-              </div>
               <div class="quick-action-group" id="player-welfare-panel">
-                <h3>Injuries and unhappiness <span class="pill-badge badge-club">Experimental</span></h3>
+                <h3>Health and happiness <span class="pill pill-warn">Experimental</span></h3>
                 <div class="quick-action-buttons">
-                  <button class="btn btn-sm" onclick="loadPlayerWelfare()">Read</button>
-                  <button id="player-heal" class="btn btn-sm" onclick="applyPlayerWelfare('heal')" disabled>Heal now</button>
+                  <button class="btn btn-sm" onclick="loadPlayerWelfare()">Refresh</button>
+                  <button id="player-heal" class="btn btn-sm" onclick="applyPlayerWelfare('heal')" disabled>Heal and rest</button>
                   <button id="player-clear-unhappiness" class="btn btn-sm" onclick="applyPlayerWelfare('clear_unhappiness')" disabled>Remove unhappiness</button>
                 </div>
                 <p id="player-welfare-status" class="unverified-note" aria-live="polite">Read the player's injuries, fitness and unhappiness.</p>
+              </div>
+              <div class="quick-action-group" id="player-morale-editor">
+                <h3><label for="player-morale-value">Player morale</label></h3>
+                <input id="player-morale-value" type="number" min="1" max="20" step="1" class="form-control" disabled>
+                <button class="btn btn-sm" onclick="loadPlayerMorale()">Refresh</button>
+                <button id="player-morale-apply" class="btn btn-sm" onclick="applyPlayerMorale()" disabled>Set morale</button>
+                <p id="player-morale-status" class="unverified-note" aria-live="polite">Reading morale...</p>
               </div>
               <div class="quick-action-group">
                 <h3><label for="squad-number-input">Squad number</label></h3>

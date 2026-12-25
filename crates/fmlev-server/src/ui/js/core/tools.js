@@ -189,7 +189,9 @@
     // The game stores a weekly wage: the yearly amount divided by 52, rounded to whole GBP.
     function transferFormState() {
       const read = id => { const raw = String(document.getElementById(id)?.value ?? "").trim(); return raw === "" ? null : Number(raw); };
-      const club = read("transfer-target-club-id"), yearly = read("transfer-sign-wage"), year = read("transfer-sign-year"), fee = read("transfer-fee");
+      const club = read("transfer-target-club-id"), year = read("transfer-sign-year");
+      const amount = id => { const raw = String(document.getElementById(id)?.value ?? "").trim(); return raw === "" ? null : parseAmount(raw); };
+      const yearly = amount("transfer-sign-wage"), fee = amount("transfer-fee");
       const wage = yearly === null ? null : Math.round(yearly / 52);
       const missing = [];
       if (!(Number.isInteger(club) && club > 0)) missing.push("target club");

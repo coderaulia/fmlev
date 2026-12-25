@@ -10,7 +10,7 @@ const details = { original_reputation: field(187), trophy_type: field(6), lowest
 const award = { index: 0, uid: 102406, name: field("World Golden Ball"), short_name: field("World Golden Ball"), names_share_buffer: true,
   reputation_candidate_a: field(200), reputation_candidate_b: field(200), kind_code: field(37) };
 const ids = ["compx-enable", "compx-status", "compx-orig-rep", "compx-trophy", "compx-lowcat", "compx-min-length", "compx-min-width", "compx-max-length", "compx-max-width",
-  "compx-apply-details", "compx-prize-list", "compx-prize-note", "compx-apply-prizes", "compx-table-body", "compx-table-note", "compx-award-query", "compx-award-results",
+  "compx-apply-details", "compx-table-body", "compx-table-note", "compx-award-query", "compx-award-results",
   "compx-award-status", "compx-award-name", "compx-award-short", "compx-award-rep-a", "compx-award-rep-b", "compx-apply-award"];
 
 function app(routes = {}) {
@@ -28,7 +28,7 @@ test("page markup carries the experimental warnings and every control starts dis
   assert.match(html, /id="compx-enable" type="checkbox"/);
   assert.doesNotMatch(html, /id="compx-enable"[^>]*checked/);
   assert.match(html, /Premier League prize edits were visible in Rules/);
-  for (const id of ["compx-apply-details", "compx-apply-prizes", "compx-apply-award", "compx-orig-rep", "compx-award-name"]) {
+  for (const id of ["compx-apply-details", "compx-apply-award", "compx-orig-rep", "compx-award-name"]) {
     assert.match(html, new RegExp(`id="${id}"[^>]*disabled`), id);
   }
 });
@@ -65,39 +65,6 @@ test("an unchanged form, a missing checkbox or a missing unique id never send a 
   assert.equal(await ui.run("compxLoadDetails()"), false);
   assert.match(ui.els["compx-status"].innerText, /unique id/);
   assert.equal(ui.requests.length, 1);
-});
-
-test("native prize table loads, validates the count and writes the stage it was read from", async () => {
-  const table = { stage_index: 0, positions: 3, amounts: [300, 200, 100] };
-  const ui = app({ "/api/competition/prizes/native": () => ok({ tables: [table] }), "/api/competition/prizes/native/update": body => ok({ message: "Prize table written", table: { ...table, amounts: body.prizes } }) });
-  assert.equal(await ui.run("compxLoadPrizes()"), true);
-  assert.equal(ui.els["compx-prize-list"].value, "300\n200\n100");
-  ui.els["compx-enable"].checked = true;
-  ui.run("compxRenderEnabled()");
-  ui.els["compx-prize-list"].value = "300\n200";
-  assert.equal(await ui.run("compxApplyPrizes()"), false);
-  ui.els["compx-prize-list"].value = "310\n200\n100";
-  assert.equal(await ui.run("compxApplyPrizes()"), true);
-  assert.deepEqual(ui.requests.at(-1).body, { comp_index: 7, comp_uid: 11, stage_index: 0, prizes: [310, 200, 100], experimental: true });
-});
-
-test("a prize table read for a previous competition cannot write to the new selection", async () => {
-  const table = { stage_index: 0, positions: 2, amounts: [200, 100] };
-  const ui = app({ "/api/competition/prizes/native": () => ok({ tables: [table] }) });
-  await ui.run("compxLoadPrizes()");
-  ui.els["compx-enable"].checked = true;
-  ui.els["compx-prize-list"].value = "210\n100";
-  ui.run("state.liveCompetitions[8] = { unique_id: 12 }; state.activeCompetition = { id: 8 }; compxRenderEnabled()");
-  assert.equal(ui.els["compx-apply-prizes"].disabled, true);
-  assert.equal(await ui.run("compxApplyPrizes()"), false);
-  assert.deepEqual(ui.requests.map(r => r.url), ["/api/competition/prizes/native"]);
-});
-
-test("a league without a native prize table reports the reason and stays locked", async () => {
-  const ui = app({ "/api/competition/prizes/native": () => bad(400, "This league has no native prize table (pointer is null)") });
-  assert.equal(await ui.run("compxLoadPrizes()"), false);
-  assert.match(ui.els["compx-prize-note"].innerText, /no native prize table/);
-  assert.equal(ui.els["compx-apply-prizes"].disabled, true);
 });
 
 test("league table renders rows, escapes names and marks inconsistent points", async () => {

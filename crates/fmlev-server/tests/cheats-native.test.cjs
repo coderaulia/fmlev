@@ -87,7 +87,7 @@ test('staged money reaches the server only through the Save bar, as a native /ap
   assert.equal(ui.requests.some(r => r.url === '/api/club/preset'), false, 'no preset route is used');
 });
 
-test('Prize Table x10 multiplies a loaded table, caps at 32 bits and needs the table loaded', async () => {
+test('Prize Table x10 multiplies a loaded table, caps at 2 billion and needs the table loaded', async () => {
   const ui = app();
   ui.run("state.activeCompetition = { id: 51 }");
   assert.equal(await ui.run('applyMassivePrizeMoney()'), false);
@@ -96,10 +96,10 @@ test('Prize Table x10 multiplies a loaded table, caps at 32 bits and needs the t
   ui.els['prize-list'].disabled = false;
   ui.els['prize-list'].value = '300000000\n500';
   assert.equal(await ui.run('applyMassivePrizeMoney()'), true);
-  assert.equal(ui.els['prize-list'].value, '2147483647\n5000', 'capped and multiplied');
+  assert.equal(ui.els['prize-list'].value, '2000000000\n5000', 'capped and multiplied');
   assert.equal(ui.run("SaveBar.isDirty('competition')"), true);
   assert.equal(ui.requests.length, 0);
-  ui.els['prize-list'].value = '2147483647\n2147483647';
+  ui.els['prize-list'].value = '2000000000\n2000000000';
   assert.equal(await ui.run('applyMassivePrizeMoney()'), false, 'already at the cap');
   ui.run("prizeBaseline = { id: 52, selectors: {}, prizes: [1] }");
   assert.equal(await ui.run('applyMassivePrizeMoney()'), false, 'a table loaded for another competition does not count');

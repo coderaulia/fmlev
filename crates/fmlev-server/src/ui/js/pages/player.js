@@ -137,23 +137,7 @@
       const morale = player.morale_label || (player.morale >= 90 ? "Superb" : "Good");
       document.getElementById("player-morale").innerText = `🔥 ${morale}`;
 
-      const isInjured = player.is_injured;
-      const injEl = document.getElementById("player-injury");
-      if (isInjured) {
-        injEl.className = "pill-badge badge-injured";
-        injEl.innerText = "🩹 Injured";
-      } else {
-        injEl.className = "pill-badge badge-fit";
-        injEl.innerText = "💚 Match Fit";
-      }
-
-      // Condition & Sharpness
-      const condPct = Math.round((player.condition ?? 0) / 100);
-      const sharpPct = Math.round((player.sharpness ?? 0) / 100);
-      document.getElementById("disp-condition-pct").innerText = `${condPct}%`;
-      document.getElementById("disp-sharpness-pct").innerText = `${sharpPct}%`;
-      document.getElementById("fill-condition").style.width = `${condPct}%`;
-      document.getElementById("fill-sharpness").style.width = `${sharpPct}%`;
+      renderPlayerFitness(player);
 
       // CA / PA: 0 -> "—"
       const inputCa = document.getElementById("input-ca");
@@ -348,7 +332,7 @@
       }
       banner.replaceChildren();
       const message = document.createElement("div");
-      message.textContent = snapshot ? "Verified live overview. Editing these fields is unavailable until native records are validated." : "No verified live overview is loaded for this selection. Open its screen in FM26 to read available values. Editing is unavailable.";
+      message.textContent = snapshot ? "Verified live overview. Editing these fields is unavailable until native records are validated." : "Editing is unavailable until something is loaded. Open the page in FM26, or search for it above.";
       banner.appendChild(message);
       if (rows.length) {
         const list = document.createElement("dl");
@@ -414,6 +398,7 @@
       }
       if (!state.connected) return false;
       renderVerifiedOverview(kind, record, banner);
+      if (kind === "club" && record.reputation > 0 && !state.liveClubs?.[record.club_id]) banner.hidden = true;
       const text = (id, value) => { const el = document.getElementById(id); if (el) el.innerText = value; };
       if (kind === "club") {
         text("club-title", record.club_name || "Club unavailable");

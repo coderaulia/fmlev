@@ -235,7 +235,7 @@ test("Load and Save use the native table by identity, whatever amounts were type
   assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes/native").body, { comp_index: 8, comp_uid: 41004312 });
   assert.equal(ui.els["prize-list"].value, "165000\n120000\n80000");
   assert.equal(Number(ui.els["prize-first"].value), 165000);
-  assert.match(ui.els["prize-load-status"].innerText, /x1\.187 \(first £195,864, last £94,964\)/);
+  assert.match(ui.els["prize-load-status"].innerText, /x1\.187 on the Rules page/);
   ui.els["prize-list"].value = "200000\n120000\n0";
   ui.run("switchTab('tab-competition'); SaveBar.markDirty('competition')");
   assert.equal(await ui.run("SaveBar.save()"), true);
@@ -257,7 +257,18 @@ test("Load falls back to typed criteria when no native prize table exists", asyn
 test("prize lists accept separators and say how many amounts are missing or extra", () => {
   const ui = app();
   assert.deepEqual([...ui.run('parsePrizes("£1,500,000\\n1.000.000\\n50000", 3)')], [1500000, 1000000, 50000]);
+  assert.deepEqual([...ui.run('parsePrizes("1.5m 750k", 2)')], [1500000, 750000]);
   assert.throws(() => ui.run('parsePrizes("3 2 1", 2)'), /entered 3 amounts, but this league pays 2 positions: remove 1/);
   assert.throws(() => ui.run('parsePrizes("3", 2)'), /add 1/);
-  assert.throws(() => ui.run('parsePrizes("3 1.5m", 2)'), /Position 2: "1.5m"/);
+  assert.throws(() => ui.run('parsePrizes("3 1.5x", 2)'), /Position 2: "1.5x"/);
+});
+
+test("prize rows show every position with the Rules page amount and scale together", () => {
+  const ui = createUi({ ids: [...ids, "prize-grid", "prize-tools"] });
+  ui.run('state.connected = true; state.activeCompetition = { id: 8 }; acceptPrizeTable(8, nativeSelectors([200, 100]), { prizes: [200, 100] }, { display_factor: 1.5 });');
+  assert.match(ui.els["prize-grid"].innerHTML, /position 1" value="200".*£300.*position 2" value="100".*£150/s);
+  assert.equal(ui.els["prize-tools"].hidden, false);
+  ui.run("scalePrizes(10)");
+  assert.equal(ui.els["prize-list"].value, "2000\n1000");
+  assert.equal(ui.run("prizeChanges().length"), 1);
 });

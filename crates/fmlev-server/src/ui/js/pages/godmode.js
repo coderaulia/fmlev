@@ -117,13 +117,12 @@
       }
       const list = document.getElementById("prize-list");
       const loaded = typeof prizeBaseline !== "undefined" && prizeBaseline && prizeBaseline.id === state.activeCompetition.id;
-      if (!list || list.disabled || !loaded) { showToast("Load this competition's prize table first (Competition page: enter the Rules-page criteria, then Load in the bottom bar).", "warning"); return false; }
+      if (!list || list.disabled || !loaded) { showToast("Load this competition's prize table first on the Competition page.", "warning"); return false; }
       const amounts = list.value.trim().split(/\s+/).filter(Boolean).map(Number);
       if (!amounts.length || amounts.some(v => !Number.isInteger(v) || v < 0)) { showToast("The prize table is not loaded.", "warning"); return false; }
-      const next = amounts.map(v => Math.min(v * CHEAT_PRIZE_FACTOR, INT32_MAX));
+      const next = amounts.map(v => Math.min(v * CHEAT_PRIZE_FACTOR, 2000000000));
       if (next.every((v, i) => v === amounts[i])) { showToast("The prize table is already at the cap.", "info"); return false; }
-      list.value = next.join("\n");
-      SaveBar.markDirty("competition");
+      setPrizeList(next);
       showToast(`Prize table x${CHEAT_PRIZE_FACTOR} pending. Press Save on the Competition page; the season-end payout source is unconfirmed.`, "info");
       return true;
     }

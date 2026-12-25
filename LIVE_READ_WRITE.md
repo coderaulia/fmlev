@@ -32,7 +32,8 @@ used test-layout offsets against those handles. They must not be used for live e
 | Pending transfer acceleration | Agreement node future contract and priority event queue | Modifies scheduled join date in future contract (+0x44) and queue, or completes immediately |
 | Squad numbers | Contract team and player squad number (+0x5d) | Sets squad number (1-99) and atomically swaps with teammate wearing it |
 | Tactical familiarity | 8 native vectors at player -0x48 | Sets all vectors to 10000 (game's MAXIMISE action) |
-| Condition & sharpness | Native player +0xc0 / +0xc8 | Restores condition and match sharpness to 10,000 units (safe heal) |
+| Condition, sharpness and injuries | ACTUAL_PLAYER +0x25c / +0x258 / +0x25a, injury list +0xf8 | Experimental heal: 10,000 condition and sharpness, injury length shortened to end on the next day. Not checked in game |
+| Unhappiness | Contract +0x30 event ring | Experimental: open events end today. Not checked in game |
 | Club balance & transfer budget | Native finance object at club +0x150 (user & opposition clubs) | Direct transactional write to balance (+0x14) and transfer budget (+0x7cc) |
 | Club facilities | Club details +0x100 and finance +0x8b5 (user & opposition clubs) | Training, youth, coaching, recruitment, data analysis (+0x11e), and corporate facilities (1-20) |
 | Club benefactor (Sugar Daddy) | Club finance +0x3c | Benefactor status (0=None, 1=Foreground, 2=Background, 3=Underwriter) |
@@ -239,7 +240,7 @@ the updated release. This follow-up remains uncommitted and unpushed.
 | Register anytime | Manager flag + per-competition stage rule byte | Native write, reversible; verified for La Liga and the Champions League |
 | Squad number | Native contract + 0x5d | Native write with teammate swap, readback/rollback; verified in game (visible after next day) |
 
-Never edit a player's injury vector (player + 0x248): a null or emptied vector for an injured player crashes FM26 at `game_plugin.dll+0x33af065` and the damage is saved into the career.
+Never write player + 0x248. Older notes call it the injury vector; it is the previous-club pointer. Clearing it crashed FM26 at `game_plugin.dll+0x33af065` and the damage was saved into the career.
 
 ## Contracts and transfers (Phase 4)
 

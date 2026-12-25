@@ -26,54 +26,57 @@
         </div>
       </div>
 
-      <div class="card" id="registration-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
-        <h3 style="margin-bottom: 6px;">📝 Register Anytime</h3>
-        <p style="font-size: 12px; opacity: 0.8; margin-bottom: 10px;">
-          Use Load from game, then stage an action and click Save. Close and reopen
-          Squad &gt; Registration to see it. FMLE applies it again when a new season or stage rebuilds the rules, as long as FMLE keeps running.
-        </p>
-        <div style="display: flex; gap: 8px;">
-          <button class="btn btn-emerald" onclick="stageCompetitionRegistration(true)">Stage: allow registration anytime</button>
-          <button class="btn" onclick="stageCompetitionRegistration(false)">Stage: restore rules</button>
-        </div>
+      <div class="card" id="prize-card" data-live-editor="true">
+        <div class="card-title">Prize money</div>
+        <p id="prize-load-status" class="hint">Loading the prize table of this league.</p>
+        <div id="prize-tools" class="tool-group" hidden><span class="tool-label">All amounts</span>
+          <button class="btn btn-sm" onclick="scalePrizes(0.5)">Halve</button>
+          <button class="btn btn-sm" onclick="scalePrizes(2)">x2</button>
+          <button class="btn btn-sm" onclick="scalePrizes(5)">x5</button>
+          <button class="btn btn-sm" onclick="scalePrizes(10)">x10</button></div>
+        <div id="prize-grid" class="prize-grid" onpaste="pastePrizes(event)"></div>
+        <details class="more"><summary>Paste a whole list</summary>
+          <p>One amount per line, first place on top.</p>
+          <textarea id="prize-list" disabled aria-label="Prize amounts in GBP, one per line" oninput="editPrizeList()" class="form-control" rows="8" placeholder="1500000&#10;1200000&#10;..."></textarea></details>
+        <details class="more" id="prize-search"><summary>Table not found? Search by amounts</summary>
+          <p>Some leagues (for example La Liga) need the number of teams and the first and last prize from the Rules page. Set the tolerance when the page rounds, for example 60000 for £53.1M. Then press Load from game.</p>
+          <div class="entity-form-grid">
+            <label class="form-group"><span class="form-label">Teams</span><input id="prize-teams" type="number" min="2" max="64" class="form-control" placeholder="18"></label>
+            <label class="form-group"><span class="form-label">First prize (£)</span><input id="prize-first" type="number" min="1" class="form-control" placeholder="165000"></label>
+            <label class="form-group"><span class="form-label">Last prize (£)</span><input id="prize-last" type="number" min="1" class="form-control" placeholder="80000"></label>
+            <label class="form-group"><span class="form-label">Tolerance (£)</span><input id="prize-tol" type="number" min="0" class="form-control" placeholder="0"></label>
+          </div></details>
+        <details class="more"><summary>Good to know</summary>
+          <p>Reopen the competition's Rules page in FM26 to see a change. The payout at the end of the season has not been confirmed yet.</p></details>
       </div>
-      <div class="card" id="prize-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
-        <h3 style="margin-bottom: 6px;">🏆 Live Prize Money (stored GBP per position)</h3>
-        <p style="font-size: 12px; opacity: 0.8; margin-bottom: 10px;">
-          Use Load from game in the bottom bar. Leagues with a native table need nothing typed; the table loads directly.
-          The Rules page can show higher amounts, because FM26 multiplies the stored ones by the league's growth over the years.
-          For other leagues (for example La Liga) enter the team count and the stored first and last prize in raw GBP. Changes appear on the Rules page after you leave
-          and reopen it. <strong>Caveat:</strong> the season-end payout source is unconfirmed; this edits the table the Rules page reads.
-        </p>
-        <div class="entity-form-grid">
-          <label class="form-group"><span class="form-label">Teams</span><input id="prize-teams" aria-label="Team count" type="number" min="2" max="64" class="form-control" placeholder="Teams (18)"></label>
-          <label class="form-group"><span class="form-label">First prize · GBP</span><input id="prize-first" aria-label="First prize in raw GBP" type="number" min="1" class="form-control" placeholder="First prize (165000)"></label>
-          <label class="form-group"><span class="form-label">Last prize · GBP</span><input id="prize-last" aria-label="Last prize in raw GBP" type="number" min="1" class="form-control" placeholder="Last prize (80000)"></label>
-          <label class="form-group"><span class="form-label">Tolerance · GBP</span><input id="prize-tol" aria-label="Matching tolerance in raw GBP" type="number" min="0" class="form-control" placeholder="Tolerance (0; 60000 if rounded like £53.1M)"></label>
+      <div class="card" id="registration-card" data-live-editor="true">
+        <div class="card-title">Register players anytime</div>
+        <p class="hint">Choose, press Save, then reopen Squad &gt; Registration in FM26. FMLE keeps it open while it runs.</p>
+        <div class="tool-row">
+          <button class="btn btn-primary" onclick="stageCompetitionRegistration(true)">Allow anytime</button>
+          <button class="btn" onclick="stageCompetitionRegistration(false)">Restore rules</button>
         </div>
-        <textarea id="prize-list" disabled aria-label="Prize amounts in raw GBP" oninput="SaveBar.markDirty('competition')" class="form-control" rows="4" style="margin-top: 8px;" placeholder="One amount per line, position 1 first"></textarea>
-        <p id="prize-load-status" class="unverified-note">Use Load from game in the bottom bar. Nothing needs to be typed for leagues with a native table.</p>
       </div>
 
       <!-- Live Competition Reputation -->
       <div class="card" id="competition-reputation-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
-        <h3 style="margin-bottom: 6px;">⭐ Live Competition Reputation</h3>
-        <p style="font-size: 12px; opacity: 0.8; margin-bottom: 10px;">
-          Competition reputation is stored natively (1 - 200) and mapped to the 1 - 10,000 UI scale. Saved natively with transactional readback and rollback.
-        </p>
+        <div class="card-title">Reputation</div>
+        <p class="hint">From 1 to 200. The Premier League is near the top.</p>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <input id="comp-reputation" disabled aria-label="Competition reputation" type="number" min="1" max="10000" class="form-control" style="max-width: 220px;" placeholder="Reputation (1-10000)" oninput="handleCompRepChange(this.value)">
+          <input id="comp-reputation" disabled aria-label="Competition reputation" type="number" min="1" max="200" class="form-control" style="max-width: 220px;" placeholder="1-200" oninput="handleCompRepChange(this.value)">
         </div>
       </div>
 
       <div class="card" id="competition-rules-card" data-live-editor="true">
         <h3>Competition information and rules</h3>
         <dl class="club-info-grid"><div><dt>Clubs</dt><dd id="competition-info-teams">Unavailable</dd></div><div><dt>Season</dt><dd id="competition-info-season">Unavailable</dd></div></dl>
-        <p id="competition-rule-status" class="unverified-note">Match and squad rule edits are unavailable here. Registration actions are staged above.</p>
+        <p id="competition-rule-status" class="unverified-note">Match and squad rules cannot be edited yet.</p>
       </div>
       <!-- Competition extras: native details, native prize table, league table, awards (read live; edits experimental) -->
       <div class="card" id="competition-extras-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
-        <h3 style="margin-bottom: 6px;">Competition extras · native reads, experimental edits</h3>
+        <details class="fold" data-load="compxLoadDetails compxLoadTable">
+          <summary><span class="fold-title">League table and details</span><span class="fold-note">Standings, pitch sizes, trophy · experimental edits</span></summary>
+          <div class="fold-body">
         <p class="unverified-note" style="margin-bottom: 10px;">
           Use the opt-in for edits. Premier League prize edits were visible in Rules after a day tick and reload. Other competition details have less live evidence.
           Each edit button applies immediately with readback and rollback; it is not part of the bottom Save bar.
@@ -99,24 +102,20 @@
           <button id="compx-apply-details" class="btn btn-danger" disabled onclick="compxApplyDetails()">Apply details (experimental)</button>
         </div>
 
-        <h4 style="margin: 14px 0 6px;">Native prize table (no value search)</h4>
-        <textarea id="compx-prize-list" disabled class="form-control" rows="4" placeholder="One raw-GBP amount per line, position 1 first"></textarea>
-        <p id="compx-prize-note" class="unverified-note">Not loaded. Only leagues with an active league stage have a native table (for example the Premier League, Bundesliga, Serie A). The season-end payout is unverified.</p>
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn" onclick="compxLoadPrizes()">Read native prize table</button>
-          <button id="compx-apply-prizes" class="btn btn-danger" disabled onclick="compxApplyPrizes()">Apply prize table (experimental)</button>
-        </div>
-
         <h4 style="margin: 14px 0 6px;">League table (read-only)</h4>
         <div style="display: flex; gap: 8px; margin-bottom: 6px;"><button class="btn" onclick="compxLoadTable()">Load league table</button></div>
         <div style="overflow-x: auto;">
           <table class="fm-table" id="compx-table"><thead><tr><th>#</th><th>Club</th><th class="num">P</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GF</th><th class="num">GA</th><th class="num">Pts</th></tr></thead><tbody id="compx-table-body"></tbody></table>
         </div>
         <p id="compx-table-note" class="unverified-note">Not loaded. Row layout is heuristic; a row whose points do not equal 3 x won + drawn is marked.</p>
+          </div>
+        </details>
       </div>
 
       <div class="card" id="awards-card" data-live-editor="true" style="margin-top: 16px; padding: 16px;">
-        <h3 style="margin-bottom: 6px;">Awards · native reads, experimental edits</h3>
+        <details class="fold">
+          <summary><span class="fold-title">Awards</span><span class="fold-note">Search and rename awards · experimental</span></summary>
+          <div class="fold-body">
         <p class="unverified-note" style="margin-bottom: 10px;">
           Read from game memory. The reputation and type offsets from the community lead did not match this build, so only two
           reputation <em>candidates</em> (meaning unproven) and in-place name edits (never longer than the current name) can be changed. A trial rename changed two awards that shared a name and reverted on reload.
@@ -134,5 +133,7 @@
           <label class="form-group"><span class="form-label">Reputation candidate B (0-200)</span><input id="compx-award-rep-b" type="number" min="0" max="200" disabled class="form-control"></label>
         </div>
         <button id="compx-apply-award" class="btn btn-danger" style="margin-top: 6px;" disabled onclick="compxApplyAward()">Apply award (experimental)</button>
+          </div>
+        </details>
       </div>
     </section>

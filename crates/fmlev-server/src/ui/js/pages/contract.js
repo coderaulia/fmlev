@@ -1,7 +1,7 @@
     // Contract Management
     function adjustWage(delta) {
       const el = document.getElementById("contract-wage");
-      adjustMoneyInput("contract-wage", delta, 1000);
+      adjustMoneyInput("contract-wage", delta, 1);
       autoSaveContract("wage_per_week");
     }
 

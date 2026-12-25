@@ -17,6 +17,7 @@ pub mod mutations;
 pub mod prizes;
 pub mod squad;
 pub mod registration;
+pub mod welfare;
 pub mod club_money;
 pub mod native_sync;
 
@@ -86,8 +87,8 @@ pub struct GameContextManager {
     pub live_competitions: HashMap<i32, crate::live_competition::LiveCompetitionSnapshot>,
     pub player_memory_bindings: HashMap<i32, usize>,
     pub club_memory_bindings: HashMap<i32, usize>,
-    /// Original registration gate byte per (competition index, uid), for exact restore.
-    pub registration_gates: HashMap<(i32, i32), crate::native_registration::RegistrationOriginal>,
+    /// Competitions with "register anytime" on, per (competition index, uid), with the values to restore.
+    pub registration_gates: HashMap<(i32, i32), registration::EnabledRegistration>,
     pub nation_memory_bindings: HashMap<i32, usize>,
     pub competition_memory_bindings: HashMap<i32, usize>,
     pub active_player_addr: Option<usize>,

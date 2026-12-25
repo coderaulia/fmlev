@@ -1,24 +1,103 @@
 //! Live "register anytime" (see native_registration.rs).
 use crate::error::{CoreError, Result};
-use crate::native_registration::{set_registration_anytime, RegistrationState};
+use crate::native_registration::{
+    competition_record, human_registration_sessions, manager_identity, missing_rules, read_session_rules, set_registration_anytime_at,
+    set_session_gate, RegistrationOriginal, RegistrationState,
+};
 use super::GameContextManager;
+use fmlev_mem::LinuxMemoryDriver;
+
+/// A competition FMLE keeps open, with what is needed to restore it and to notice a rebuilt rule entry.
+#[derive(Clone, Copy, Debug)]
+pub struct EnabledRegistration {
+    pub original: RegistrationOriginal,
+    comp: usize,
+    pid: i32,
+    /// `[index, uid, uid]` of the human manager it was enabled for.
+    manager: [i32; 3],
+    /// Set after a failed search for a moved record, so the memory scan is not repeated on every tick.
+    rescan_after: Option<std::time::Instant>,
+}
+
+impl EnabledRegistration {
+    fn new(driver: &LinuxMemoryDriver, comp: usize, original: RegistrationOriginal) -> Result<Self> {
+        Ok(Self { original, comp, pid: driver.pid(), manager: manager_identity(driver)?, rescan_after: None })
+    }
+}
+
+/// Copies the current stage rules of `comps` into the Registration screen sessions the game has open.
+/// Scans memory, so call it without holding the state lock. Returns the number of sessions in sync.
+pub fn sync_registration_sessions(driver: &LinuxMemoryDriver, comps: &[usize]) -> Result<usize> {
+    let mut synced = 0;
+    for session in human_registration_sessions(driver)?.iter().filter(|s| comps.contains(&s.comp)) {
+        let (open, no_deadline) = read_session_rules(driver, session.comp)?;
+        set_session_gate(driver, session, open, no_deadline)?;
+        synced += 1;
+    }
+    Ok(synced)
+}
 
 impl GameContextManager {
     /// Allows (or restores) squad registration outside the window for the managed human and one
     /// competition, identified by its index and unique id.
     pub fn set_registration_anytime(&mut self, comp_index: i32, comp_uid: i32, enabled: bool) -> Result<RegistrationState> {
-        let session = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some())
-            .ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
-        let key = (comp_index, comp_uid);
-        let original = self.registration_gates.get(&key).copied();
+        let driver = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some())
+            .map(|s| s.driver).ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
+        let comp = competition_record(&driver, comp_index, comp_uid)?;
+        self.apply_registration(&driver, (comp_index, comp_uid), comp, enabled)
+    }
+
+    fn apply_registration(&mut self, driver: &LinuxMemoryDriver, key: (i32, i32), comp: usize, enabled: bool) -> Result<RegistrationState> {
+        let original = self.registration_gates.get(&key).map(|e| e.original);
         let others_enabled = self.registration_gates.keys().any(|other| *other != key);
-        let state = set_registration_anytime(&session.driver, comp_index, comp_uid, enabled, original, others_enabled)?;
+        // Everything that can fail is read before the write, so a write is never left untracked.
+        let mut entry = EnabledRegistration::new(driver, comp, original.unwrap_or_default())?;
+        let state = set_registration_anytime_at(driver, comp, enabled, original, others_enabled)?;
         if enabled {
-            self.registration_gates.insert(key, state.original);
+            entry.original = state.original;
+            self.registration_gates.insert(key, entry);
         } else {
-            self.registration_gates.remove(&(comp_index, comp_uid));
+            self.registration_gates.remove(&key);
         }
         Ok(state)
+    }
+
+    /// Re-applies "register anytime" where FM26 dropped it (it rebuilds the rules on a new stage or season
+    /// and closes gates with the window). Only cheap reads, so it can run on a timer under the state lock.
+    /// Entries of another process or another manager's save are forgotten. Returns the re-opened competitions.
+    pub fn keep_registration_anytime(&mut self) -> Vec<usize> {
+        let Some(driver) = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some()).map(|s| s.driver) else { return Vec::new() };
+        if self.registration_gates.is_empty() {
+            return Vec::new();
+        }
+        let pid = driver.pid();
+        self.registration_gates.retain(|_, e| e.pid == pid);
+        // Unreadable while a save loads: try again on the next tick.
+        let Ok(manager) = manager_identity(&driver) else { return Vec::new() };
+        self.registration_gates.retain(|_, e| e.manager == manager);
+        let mut reopened = Vec::new();
+        for (key, entry) in &mut self.registration_gates {
+            if !driver.read::<[i32; 3]>(entry.comp + 8).is_ok_and(|ids| ids == [key.0, key.1, key.1]) {
+                // The record moved (same career loaded again).
+                if entry.rescan_after.is_some_and(|at| std::time::Instant::now() < at) {
+                    continue;
+                }
+                match competition_record(&driver, key.0, key.1) {
+                    Ok(comp) => (entry.comp, entry.rescan_after) = (comp, None),
+                    Err(_) => {
+                        entry.rescan_after = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+                        continue;
+                    }
+                }
+            }
+            // Whatever the game wrote over our values is the new value to restore later.
+            let Ok(Some(original)) = missing_rules(&driver, entry.comp, entry.original) else { continue };
+            if set_registration_anytime_at(&driver, entry.comp, true, Some(original), true).is_ok() {
+                entry.original = original;
+                reopened.push(entry.comp);
+            }
+        }
+        reopened
     }
 }
 
@@ -66,7 +145,7 @@ impl GameContextManager {
     /// (league table row or the team's current-league pointer). Linked but unproven competitions are
     /// reported and left alone; the shared manager bits cover continental competitions.
     pub fn set_club_registration_anytime(&mut self, club_id: i32, enabled: bool) -> Result<ClubRegistrationReport> {
-        use crate::native_registration::{read_gate_at, set_registration_anytime_at};
+        use crate::native_registration::read_gate_at;
         let driver = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some())
             .map(|s| s.driver).ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
         if club_id <= 0 {
@@ -100,15 +179,8 @@ impl GameContextManager {
                 entry.action = "kept";
                 entry.reason = Some("Not enabled by FMLE in this session; nothing to restore".into());
             } else {
-                let original = self.registration_gates.get(&key).copied();
-                let others_enabled = self.registration_gates.keys().any(|other| *other != key);
-                match set_registration_anytime_at(&driver, entry.competition.address, enabled, original, others_enabled) {
+                match self.apply_registration(&driver, key, entry.competition.address, enabled) {
                     Ok(state) => {
-                        if enabled {
-                            self.registration_gates.insert(key, state.original);
-                        } else {
-                            self.registration_gates.remove(&key);
-                        }
                         entry.gate_after = Some(state.competition_gate);
                         entry.no_deadline_rule = Some(state.rule_flag);
                         for session in club_sessions.iter().filter(|s| s.comp == entry.competition.address) {

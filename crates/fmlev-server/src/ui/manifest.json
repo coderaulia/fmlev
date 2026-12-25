@@ -48,6 +48,7 @@
     "js/pages/godmode.js",
     "js/pages/contract.js",
     "js/pages/player-loan.js",
+    "js/pages/player-welfare.js",
     "js/pages/player-promises.js",
     "js/pages/homegrown.js",
     "js/pages/positions.js",

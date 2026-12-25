@@ -7,7 +7,8 @@
 //!    byte at ACT+0x31. Entry + 0x9a = 1 means "registration currently allowed"; entry + 0xcd is the
 //!    competition type. The Registration screen shows "Registration Open" and Confirm stays enabled.
 //!
-//! Rule entries are per competition and rebuilt on a new season or stage change; re-apply then.
+//! Rule entries are per competition and rebuilt on a new season or stage change;
+//! `GameContextManager::keep_registration_anytime` re-applies them then.
 
 use fmlev_mem::{parse_process_maps, LinuxMemoryDriver};
 use serde::Serialize;
@@ -155,7 +156,7 @@ pub fn read_registration_gates(driver: &LinuxMemoryDriver, comp_index: i32, comp
 }
 
 /// What the game had before the first enable, so disabling restores it exactly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RegistrationOriginal {
     /// The competition's stage gate byte.
     pub gate: u8,
@@ -199,28 +200,54 @@ fn next_rule_flags(flags: u32, enabled: bool, original: RegistrationOriginal) ->
     }
 }
 
-/// Enables or disables registration-anytime and squad-number-anytime for the managed human
-/// and one domestic competition.
-/// `original` must be the value returned when it was first enabled (None on first call).
-/// `others_enabled` is true while another competition is still enabled (the manager bits are shared).
-pub fn set_registration_anytime(
-    driver: &LinuxMemoryDriver,
-    comp_index: i32,
-    comp_uid: i32,
-    enabled: bool,
-    original: Option<RegistrationOriginal>,
-    others_enabled: bool,
-) -> Result<RegistrationState> {
-    set_registration_anytime_at(driver, competition_record(driver, comp_index, comp_uid)?, enabled, original, others_enabled)
-}
-
 /// Gate byte state and competition type of a validated competition record's current stage rule entry.
 pub fn read_gate_at(driver: &LinuxMemoryDriver, comp: usize) -> Result<(bool, u8)> {
     let (gate, kind) = gate_byte_address(driver, comp)?;
     Ok((driver.read::<u8>(gate)? != 0, kind))
 }
 
-/// Same as [`set_registration_anytime`] for a competition record the caller already validated.
+/// `[index, uid, uid]` of the validated human manager (follows its vftable at +0x450).
+pub fn manager_identity(driver: &LinuxMemoryDriver) -> Result<[i32; 3]> {
+    let human = human_object(driver, module_base(driver)?)?;
+    let ids = driver.read::<[i32; 3]>(human + 0x458)?;
+    if ids[0] <= 0 || ids[1] != ids[2] {
+        return Err(invalid("Human manager identity failed validation"));
+    }
+    Ok(ids)
+}
+
+/// `(gate open, deadline skipped)` of the competition's current stage rule entry.
+pub fn read_session_rules(driver: &LinuxMemoryDriver, comp: usize) -> Result<(bool, bool)> {
+    let entry = gate_byte_address(driver, comp)?.0 - GATE_BYTE;
+    Ok((driver.read::<u8>(entry + GATE_BYTE)? != 0, driver.read::<u32>(entry + RULE_FLAGS)? & NO_DEADLINE_RULE_BIT != 0))
+}
+
+/// The values to restore after the game replaced some of ours, or `None` when everything is still set.
+/// A field the game did not touch keeps its saved original.
+fn replaced_original(gate: u8, rules: u32, manager: u32, original: RegistrationOriginal) -> Option<RegistrationOriginal> {
+    let gate_lost = gate == 0;
+    let rule_lost = rules & NO_DEADLINE_RULE_BIT == 0;
+    if !gate_lost && !rule_lost && manager & MANAGER_FLAGS_BITS == MANAGER_FLAGS_BITS {
+        return None;
+    }
+    // A cleared rule bit means a rebuilt entry, so its gate is the game's own value too.
+    Some(RegistrationOriginal {
+        gate: if gate_lost || rule_lost { gate } else { original.gate },
+        rule_flags: if rule_lost { rules } else { original.rule_flags },
+        manager_bits: original.manager_bits,
+    })
+}
+
+/// Checks the live rules of an enabled competition, see [`replaced_original`].
+pub fn missing_rules(driver: &LinuxMemoryDriver, comp: usize, original: RegistrationOriginal) -> Result<Option<RegistrationOriginal>> {
+    let entry = gate_byte_address(driver, comp)?.0 - GATE_BYTE;
+    Ok(replaced_original(driver.read(entry + GATE_BYTE)?, driver.read(entry + RULE_FLAGS)?, read_manager_bits(driver)?, original))
+}
+
+/// Enables or disables registration-anytime and squad-number-anytime for the managed human and one
+/// competition record the caller already validated. `original` must be the value returned when it was
+/// first enabled (None on first call); `others_enabled` is true while another competition is still
+/// enabled (the manager bits are shared).
 pub fn set_registration_anytime_at(
     driver: &LinuxMemoryDriver,
     comp: usize,
@@ -437,6 +464,18 @@ mod tests {
         assert_eq!(next_manager_flags(0x8000_0701, false, original(0), false), 0x8000_0401);
         // Garbage outside the two bits in the saved value never leaks back in.
         assert_eq!(next_manager_flags(0x0000_0701, false, original(0xffff_ffff), false), 0x0000_0701);
+    }
+
+    #[test]
+    fn lost_rules_are_noticed_and_the_games_new_values_become_the_originals() {
+        let saved = RegistrationOriginal { gate: 0, manager_bits: 0x100, rule_flags: 0x20 };
+        assert_eq!(replaced_original(1, 0x120, 0x300, saved), None);
+        // Window closed on the same entry: only the gate was rewritten.
+        assert_eq!(replaced_original(0, 0x120, 0x300, RegistrationOriginal { gate: 1, ..saved }), Some(saved));
+        // Rebuilt entry with an open gate and no flags.
+        assert_eq!(replaced_original(1, 0, 0x300, saved), Some(RegistrationOriginal { gate: 1, manager_bits: 0x100, rule_flags: 0 }));
+        // Only the manager bits went missing.
+        assert_eq!(replaced_original(1, 0x120, 0, saved), Some(saved));
     }
 
     #[test]

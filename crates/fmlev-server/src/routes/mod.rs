@@ -1,5 +1,6 @@
 mod player_morale;
 mod player_loan;
+mod welfare;
 mod player_promises;
 pub mod club_finance;
 pub mod club_debts;
@@ -66,6 +67,8 @@ pub fn create_router(state: ServerState) -> Router {
         .route("/api/context/select", post(select_context))
         .route("/api/player/update", post(update_player))
         .route("/api/player/morale", post(player_morale::read).put(player_morale::update))
+        .route("/api/player/welfare", post(welfare::read).put(welfare::update))
+        .route("/api/club/welfare", post(welfare::update_squad))
         .route("/api/player/loan", post(player_loan::read).put(player_loan::schedule_return))
         .route("/api/player/promises", post(player_promises::read).put(player_promises::extend))
         .route("/api/player/eligibility", post(player_eligibility))

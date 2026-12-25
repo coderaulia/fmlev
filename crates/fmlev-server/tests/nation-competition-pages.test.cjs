@@ -253,3 +253,11 @@ test("Load falls back to typed criteria when no native prize table exists", asyn
   assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes").body, { teams: 2, first_prize: 100, last_prize: 50, tolerance: 0 });
   assert.equal(ui.els["prize-list"].value, "100\n50");
 });
+
+test("prize lists accept separators and say how many amounts are missing or extra", () => {
+  const ui = app();
+  assert.deepEqual([...ui.run('parsePrizes("£1,500,000\\n1.000.000\\n50000", 3)')], [1500000, 1000000, 50000]);
+  assert.throws(() => ui.run('parsePrizes("3 2 1", 2)'), /entered 3 amounts, but this league pays 2 positions: remove 1/);
+  assert.throws(() => ui.run('parsePrizes("3", 2)'), /add 1/);
+  assert.throws(() => ui.run('parsePrizes("3 1.5m", 2)'), /Position 2: "1.5m"/);
+});

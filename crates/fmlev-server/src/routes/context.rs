@@ -1199,18 +1199,31 @@ pub async fn registration_anytime(
 ) -> impl IntoResponse {
     super::search::warm(&state, &[super::search::Warm::CompetitionRecord(payload.comp_index, payload.comp_uid)]).await;
     let mut w = state.inner.write().await;
-    match w.context_mgr.set_registration_anytime(payload.comp_index, payload.comp_uid, payload.enabled) {
-        Ok(result) => (
-            StatusCode::OK,
-            Json(serde_json::json!({
+    let result = w.context_mgr.set_registration_anytime(payload.comp_index, payload.comp_uid, payload.enabled);
+    let driver = super::search::live_driver(&w.context_mgr);
+    drop(w);
+    match result {
+        Ok(result) => {
+            // An open Registration screen keeps its own copy of the rules.
+            let sessions = match driver {
+                Some(driver) => tokio::task::spawn_blocking(move || {
+                    fmlev_core::native_registration::competition_record(&driver, payload.comp_index, payload.comp_uid)
+                        .and_then(|comp| fmlev_core::context::registration::sync_registration_sessions(&driver, &[comp]))
+                        .map_err(|error| error.to_string())
+                }).await.unwrap_or_else(|error| Err(error.to_string())),
+                None => Err("FM26 detached".into()),
+            };
+            (StatusCode::OK, Json(serde_json::json!({
                 "status": "success",
                 "message": if payload.enabled { "Registration allowed anytime. Close and reopen the Registration screen." } else { "Registration rules restored. Close and reopen the Registration screen." },
+                "sessions_updated": sessions.as_ref().ok(),
+                "session_note": sessions.err(),
                 "manager_flag": result.manager_flag,
                 "squad_number_flag": result.squad_number_flag,
                 "competition_gate": result.competition_gate,
                 "no_deadline_rule": result.rule_flag
-            })),
-        ),
+            })))
+        }
         Err(error) => api_error(StatusCode::BAD_REQUEST, error),
     }
 }

@@ -56,7 +56,27 @@ pub async fn bind_server(port: u16) -> anyhow::Result<(tokio::net::TcpListener, 
         }
     });
 
+    tokio::spawn(keep_registration_open(state.clone()));
     Ok((listener, create_router(state.clone()), state))
+}
+
+/// Re-applies "register anytime" every few seconds after FM26 rebuilds a competition's rules.
+async fn keep_registration_open(state: ServerState) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        if state.inner.read().await.context_mgr.registration_gates.is_empty() {
+            continue;
+        }
+        let mut app = state.inner.write().await;
+        let reopened = app.context_mgr.keep_registration_anytime();
+        let driver = routes::search::live_driver(&app.context_mgr);
+        drop(app);
+        let Some(driver) = driver.filter(|_| !reopened.is_empty()) else { continue };
+        info!("FM26 reset the registration rules of {} competition(s); opened again", reopened.len());
+        let _ = tokio::task::spawn_blocking(move || {
+            fmlev_core::context::registration::sync_registration_sessions(&driver, &reopened)
+        }).await;
+    }
 }
 
 pub async fn serve_bound(listener: tokio::net::TcpListener, app: axum::Router) -> anyhow::Result<()> {

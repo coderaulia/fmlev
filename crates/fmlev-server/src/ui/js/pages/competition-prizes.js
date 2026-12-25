@@ -56,11 +56,27 @@
       acceptPrizeTable(id, selectors, data);
       return true;
     }
+    // Accepts plain amounts, a pound sign and thousand separators (1,000,000 or 1.000.000), one per line or spaced.
+    function parsePrizes(text, count) {
+      const parts = text.trim().split(/\s+/).filter(Boolean);
+      const amounts = parts.map((part, i) => {
+        const plain = part.replace(/^£|[,;]$/g, "");
+        const value = /^\d+$/.test(plain) || /^\d{1,3}(,\d{3})+$/.test(plain) || /^\d{1,3}(\.\d{3})+$/.test(plain) ? Number(plain.replace(/[.,]/g, "")) : NaN;
+        if (!(value <= 2000000000)) throw new Error(`Position ${i + 1}: "${part}" is not a whole GBP amount from 0 to 2,000,000,000`);
+        return value;
+      });
+      if (amounts.length !== count) {
+        const gap = Math.abs(amounts.length - count);
+        throw new Error(`You entered ${amounts.length} amounts, but this league pays ${count} positions: ${amounts.length > count ? "remove" : "add"} ${gap}`);
+      }
+      return amounts;
+    }
     function prizeChanges() {
       if (!prizeBaseline || !state.activeCompetition || prizeBaseline.id !== state.activeCompetition.id) return [];
       const input = document.getElementById("prize-list");
-      const raw = input?.value || "", values = raw.trim().split(/\s+/).filter(Boolean).map(Number);
-      if (values.length === prizeBaseline.prizes.length && values.every((v, i) => v === prizeBaseline.prizes[i])) return [];
+      const raw = input?.value || "";
+      try { if (parsePrizes(raw, prizeBaseline.prizes.length).every((v, i) => v === prizeBaseline.prizes[i])) return []; }
+      catch (_) { /* an invalid list is a pending change; Save explains what is wrong */ }
       return [{ label: "Prize table (raw GBP)", from: prizeBaseline.prizes.join(", "), to: raw.trim() }];
     }
     async function savePrizeTable() {
@@ -70,8 +86,7 @@
       const selectors = prizeSelectors(), signature = prizeFingerprint(selectors);
       if (signature !== prizeFingerprint(prizeBaseline.selectors)) throw new Error("Prize criteria changed. Load the matching table again before Save.");
       const input = document.getElementById("prize-list"), text = input.value;
-      const amounts = text.trim().split(/\s+/).filter(Boolean).map(Number);
-      if (amounts.length !== selectors.teams || amounts.some(v => !Number.isInteger(v) || v < 0 || v > 2147483647)) throw new Error(`Enter exactly ${selectors.teams} whole GBP amounts from 0 to 2,147,483,647`);
+      const amounts = parsePrizes(text, selectors.teams);
       if (amounts[0] <= 0 || amounts.at(-1) <= 0 || amounts.at(-1) > amounts[0]) throw new Error("First and last prizes must stay positive, with last no greater than first, so the table can be matched again");
       const data = await prizeRequest(amounts, selectors);
       if (state.activeCompetition?.id !== id) return false;
@@ -88,8 +103,7 @@
     async function saveNativePrizeTable(id) {
       const { native, prizes } = prizeBaseline;
       const input = document.getElementById("prize-list"), text = input.value;
-      const amounts = text.trim().split(/\s+/).filter(Boolean).map(Number);
-      if (amounts.length !== prizes.length || amounts.some(v => !Number.isInteger(v) || v < 0 || v > 2000000000)) throw new Error(`Enter exactly ${prizes.length} whole GBP amounts from 0 to 2,000,000,000`);
+      const amounts = parsePrizes(text, prizes.length);
       const { comp_index, comp_uid, stage_index } = native;
       const res = await fetch("/api/competition/prizes/native/update", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comp_index, comp_uid, stage_index, prizes: amounts, experimental: true }) });

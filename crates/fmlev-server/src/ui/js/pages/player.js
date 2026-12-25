@@ -23,6 +23,7 @@
       if (!isSamePlayer) {
         clearPlayerMorale();
         clearPlayerLoan();
+        clearPlayerWelfare();
         clearPlayerPromise();
         if (typeof clearPlayerDeals === "function") clearPlayerDeals();
       }

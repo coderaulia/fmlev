@@ -23,6 +23,7 @@ pub mod native_deals;
 pub mod native_staff;
 pub mod open_staff;
 pub mod native_transfer;
+pub mod native_welfare;
 pub mod native_loan;
 pub mod native_promise;
 pub mod live_club;

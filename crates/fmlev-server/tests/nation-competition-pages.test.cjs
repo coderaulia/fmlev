@@ -224,17 +224,24 @@ test("Nationality rules card has no inputs and a switched nation drops the previ
   assert.match(ui.els["nation-rule-years"].innerText, /^Unavailable/);
 });
 
-test("Load fills prize criteria from the native table, so display-currency values on the Rules page are not needed", async () => {
-  const ui = app(async (url, init) => url === "/api/competition/native" ? ok({ competition })
-    : url === "/api/competition/prizes/native" ? ok({ tables: [{ amounts: [165000, 120000, 80000], stage_index: 0 }] })
-    : url === "/api/competition/prizes" ? ok({ prizes: [165000, 120000, 80000] }) : ok({}));
-  ui.run("state.liveCompetitions = { 8: { unique_id: 41004312 } }");
+test("Load and Save use the native table by identity, whatever amounts were typed", async () => {
+  const ui = app(async (url, init) => url === "/api/competition/native" ? ok({ competition, unique_id: 41004312 })
+    : url === "/api/competition/prizes/native" ? ok({ tables: [{ amounts: [165000, 120000, 80000], stage_index: 0, display_factor: 1.18705487 }] })
+    : url === "/api/competition/prizes/native/update" ? ok({ table: { amounts: JSON.parse(init.body).prizes } })
+    : { ok: false, json: async () => ({ message: "value search must not run" }) });
+  // No live Rules-page binding: the unique id comes from the native read.
   for (const [id, value] of [["prize-teams", "18"], ["prize-first", "196000"], ["prize-last", "95000"]]) ui.els[id].value = value;
   await ui.run("loadCompetitionPage()");
   assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes/native").body, { comp_index: 8, comp_uid: 41004312 });
-  assert.deepEqual(ui.requests.find(r => r.url === "/api/competition/prizes").body, { teams: 3, first_prize: 165000, last_prize: 80000, tolerance: 0 });
   assert.equal(ui.els["prize-list"].value, "165000\n120000\n80000");
   assert.equal(Number(ui.els["prize-first"].value), 165000);
+  assert.match(ui.els["prize-load-status"].innerText, /x1\.187 \(first £195,864, last £94,964\)/);
+  ui.els["prize-list"].value = "200000\n120000\n0";
+  ui.run("switchTab('tab-competition'); SaveBar.markDirty('competition')");
+  assert.equal(await ui.run("SaveBar.save()"), true);
+  assert.deepEqual(ui.requests.find(r => r.url.endsWith("/native/update")).body, { comp_index: 8, comp_uid: 41004312, stage_index: 0, prizes: [200000, 120000, 0], experimental: true });
+  assert.equal(ui.run("prizeChanges().length"), 0);
+  assert.equal(ui.requests.some(r => r.url === "/api/competition/prizes"), false);
 });
 
 test("Load falls back to typed criteria when no native prize table exists", async () => {

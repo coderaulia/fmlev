@@ -44,6 +44,10 @@ const TEAM_TYPE: &str = ".?AVTEAM@db@@";
 const CLUB_TYPE: &str = ".?AVCLUB@db@@";
 
 const ACT_STAGES: usize = 0x1c0;
+/// f32 growth factor on ACTUAL_COMP: Competition > Rules shows each stored prize multiplied by it
+/// (Indonesian Super League 2029/30: stored 165,000 x 1.18705 = shown 196K, all 14 visible rows match).
+const ACT_PRIZE_FACTOR: usize = 0x228;
+const PRIZE_FACTOR_RANGE: std::ops::RangeInclusive<f32> = 0.1..=20.0;
 const STAGE_ROWS: usize = 0xc0;
 const STAGE_SETTINGS: usize = 0xf0;
 const SETTINGS_PRIZES: usize = 0x1c8;
@@ -272,14 +276,23 @@ fn pick_stage(stages: &[LeagueStage], wanted: Option<usize>) -> Result<LeagueSta
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NativePrizeTable {
     pub stage_index: usize,
     pub address: usize,
     pub positions: usize,
     pub amounts: Vec<i32>,
     pub monotonic: bool,
+    /// Factor the Rules page applies to the stored amounts; `None` when it is out of range.
+    pub display_factor: Option<f32>,
     pub status: &'static str,
+}
+
+/// Call only after `league_stages` accepted the record, which type-checks the ACTUAL_COMP.
+fn read_display_factor(driver: &LinuxMemoryDriver, record: &NativeCompetitionRecord) -> Option<f32> {
+    let act = driver.read_ptr(record.comp + 0xb0).ok()?;
+    let factor = driver.read::<f32>(act + ACT_PRIZE_FACTOR).ok()?;
+    PRIZE_FACTOR_RANGE.contains(&factor).then_some(factor)
 }
 
 fn read_prize_table(driver: &LinuxMemoryDriver, image: Option<&ModuleImage>, stage: LeagueStage) -> Result<NativePrizeTable> {
@@ -305,6 +318,7 @@ fn read_prize_table(driver: &LinuxMemoryDriver, image: Option<&ModuleImage>, sta
         positions: stage.teams,
         monotonic: amounts.windows(2).all(|p| p[0] >= p[1]),
         amounts,
+        display_factor: None,
         status: "read_live_matches_screen_search_table_unverified_payout",
     })
 }
@@ -313,11 +327,12 @@ fn read_prize_table(driver: &LinuxMemoryDriver, image: Option<&ModuleImage>, sta
 pub fn read_native_prizes(driver: &LinuxMemoryDriver, record: &NativeCompetitionRecord) -> Result<Vec<NativePrizeTable>> {
     let image = ModuleImage::discover(driver)?;
     let stages = league_stages(driver, image.as_ref(), record)?;
+    let display_factor = read_display_factor(driver, record);
     let mut tables = Vec::new();
     let mut last_error = None;
     for stage in stages {
         match read_prize_table(driver, image.as_ref(), stage) {
-            Ok(table) => tables.push(table),
+            Ok(table) => tables.push(NativePrizeTable { display_factor, ..table }),
             Err(error) => last_error = Some(error),
         }
     }
@@ -347,7 +362,8 @@ pub fn write_native_prizes(driver: &LinuxMemoryDriver, record: &NativeCompetitio
         .map(|(i, (old, next))| NativeEdit::new(table.address + i * 4, old.to_le_bytes().to_vec(), next.to_le_bytes().to_vec(), "league prize amount"))
         .collect();
     apply_transaction(driver, &edits)?;
-    read_prize_table(driver, image.as_ref(), stage)
+    let display_factor = read_display_factor(driver, record);
+    Ok(NativePrizeTable { display_factor, ..read_prize_table(driver, image.as_ref(), stage)? })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -475,7 +491,7 @@ mod tests {
         let club_vt = image.add_type(CLUB_TYPE);
         let mut keep = Vec::new();
         let mut comp = words(0x40);
-        let mut act = words(0x40);
+        let mut act = words(0x50);
         let mut stage = words(0x40);
         let mut settings = words(0x40);
         let mut prize = vec![50_000_000u64 | (30_000_000u64 << 32), 10_000_000u64 | (0u64 << 32)];
@@ -518,6 +534,7 @@ mod tests {
         put(addr(&mut comp) + PITCH_MAX_LENGTH, 1050u16);
         put(addr(&mut comp) + PITCH_MAX_WIDTH, 680u16);
         put(addr(&mut act), act_vt as u64);
+        put(addr(&mut act) + ACT_PRIZE_FACTOR, 1.187_054_9f32);
         let mut stage_vec = vec![addr(&mut stage) as u64];
         let sv = addr(&mut stage_vec);
         put(addr(&mut act) + ACT_STAGES, sv as u64);
@@ -585,6 +602,12 @@ mod tests {
         assert_eq!(table.amounts, vec![50_000_000, 30_000_000, 10_000_000]);
         assert_eq!(table.address, w.prizes);
         assert!(table.monotonic);
+        assert_eq!(read_display_factor(&d, &w.record), Some(1.187_054_9));
+        let act = d.read_ptr(w.comp + 0xb0).unwrap();
+        for bad in [0.0f32, -1.0, f32::NAN, 1e9] {
+            put(act + ACT_PRIZE_FACTOR, bad);
+            assert_eq!(read_display_factor(&d, &w.record), None);
+        }
         // The array tail word (beyond the positions) is never touched.
         put(w.prizes + 12, 1_169_454_544i32);
         let stage = pick_stage(&stages, None).unwrap();

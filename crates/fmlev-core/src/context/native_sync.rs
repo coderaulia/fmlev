@@ -63,6 +63,13 @@ impl GameContextManager {
         Ok(comp)
     }
 
+    /// Unique id of a competition's native record, so callers need no open Rules page to identify it.
+    pub fn competition_uid(&self, comp_id: i32) -> Result<i32> {
+        let session = self.session.as_ref().ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
+        let record = NativeCompetitionRecord::discover(&session.driver, comp_id)?;
+        Ok(session.driver.read(record.comp + 0xc)?)
+    }
+
     pub(super) fn update_live_nation_checked(&mut self, nation: NationDetails) -> Result<()> {
         let session = self.session.as_ref().ok_or_else(|| CoreError::InvalidValue("No live session".into()))?;
         let nation_id = nation.id;

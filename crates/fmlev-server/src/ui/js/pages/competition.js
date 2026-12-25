@@ -35,6 +35,9 @@
       Shell.setContext({ section: "competition", kind: "competition", id: comp.id, title: comp.name || "Competition unavailable", subtitle: comp.nation_name || "" });
       refreshPendingActionIndicators();
     }
+    // The native read supplies the unique id, so the Rules page does not have to be open in FM26.
+    function rememberCompetitionUid(id, uid) { if (Number.isInteger(uid) && uid > 0) state.competitionUids[id] = uid; }
+    function competitionUid(id) { return state.liveCompetitions?.[id]?.unique_id || state.competitionUids?.[id] || null; }
     async function syncCompetitionNative(id) {
       if (!state.connected || !id || state.competitionDirty) return false;
       if (competitionBaseline?.id === id && nativeCompetitionSyncedId === id) return true;
@@ -45,6 +48,7 @@
           const res = await fetch("/api/competition/native", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ competition_id: id }) });
           const data = await readJson(res);
           if (!res.ok || data.competition?.id !== id) throw new Error(data.message || "Native competition read failed");
+          rememberCompetitionUid(id, data.unique_id);
           if (state.activeCompetition?.id !== id || state.competitionDirty || epoch !== competitionReadEpoch) return false;
           competitionBaseline = { ...data.competition };
           nativeCompetitionSyncedId = id;
@@ -85,13 +89,13 @@
       return !state.competitionDirty;
     }
     function stageCompetitionRegistration(enabled) {
-      const comp = state.activeCompetition, live = state.liveCompetitions?.[comp?.id];
-      if (!comp || !live?.unique_id) { showToast("Open the competition Rules page in FM26 first", "warning"); return false; }
+      const comp = state.activeCompetition, uid = competitionUid(comp?.id);
+      if (!comp || !uid) { showToast("Use Load from game first", "warning"); return false; }
       const key = `competition:${comp.id}`;
       // The latest desired state replaces an older staged registration request.
       const queue = (pendingActions.get(key) || []).filter(action => action.url !== "/api/competition/registration");
       if (queue.length) pendingActions.set(key, queue); else pendingActions.delete(key);
-      queuePendingAction("competition", "/api/competition/registration", { comp_index: comp.id, comp_uid: live.unique_id, enabled },
+      queuePendingAction("competition", "/api/competition/registration", { comp_index: comp.id, comp_uid: uid, enabled },
         enabled ? "Allow registration anytime" : "Restore registration rules");
       SaveBar.markDirty("competition");
       return true;

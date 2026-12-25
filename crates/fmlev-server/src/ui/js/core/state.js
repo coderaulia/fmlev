@@ -13,6 +13,7 @@
       liveClubs: {},
       liveNations: {},
       liveCompetitions: {},
+      competitionUids: {},
       syncMode: "auto_follow",
       screenState: "player",
       isOverlayMode: false,

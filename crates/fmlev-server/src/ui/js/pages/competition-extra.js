@@ -11,14 +11,14 @@
     function compxSetText(id, text) { const el = document.getElementById(id); if (el) el.innerText = text; }
     function compxEnabled() { return !!document.getElementById("compx-enable")?.checked; }
     function compxIdentity() {
-      const comp = state.activeCompetition, live = state.liveCompetitions?.[comp?.id];
+      const comp = state.activeCompetition, uid = competitionUid(comp?.id);
       if (!comp?.id) throw new Error("Select a competition first");
-      if (!live?.unique_id) throw new Error("Open this competition's Rules page in FM26 once so its unique id is known");
-      return { comp_index: comp.id, comp_uid: live.unique_id };
+      if (!uid) throw new Error("Use Load from game first so this competition's unique id is known");
+      return { comp_index: comp.id, comp_uid: uid };
     }
     function compxMatches(identity) {
       return !!identity && identity.comp_index === state.activeCompetition?.id
-        && identity?.comp_uid === state.liveCompetitions?.[identity?.comp_index]?.unique_id;
+        && identity?.comp_uid === competitionUid(identity?.comp_index);
     }
     async function compxPost(url, body) {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

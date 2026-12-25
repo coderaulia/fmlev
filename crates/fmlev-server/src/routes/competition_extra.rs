@@ -184,7 +184,7 @@ pub async fn read_native_prizes(State(state): State<ServerState>, Json(key): Jso
         Ok(tables) => Json(serde_json::json!({
             "status": "ok",
             "tables": tables,
-            "verification": "A Premier League edit appeared in Rules after a day tick and reload. Bundesliga and Serie A tables were located live. Leagues without a native stage chain (for example La Liga, the Indonesian Super League) are refused. Season-end payout source unconfirmed."
+            "verification": "A Premier League edit appeared in Rules after a day tick and reload. Bundesliga, Serie A and Indonesian Super League tables were located live. Rules shows amounts multiplied by display_factor. Leagues without a native table (for example La Liga) are refused. Season-end payout source unconfirmed."
         }))
         .into_response(),
         Err(r) => r,

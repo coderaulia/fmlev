@@ -1,5 +1,6 @@
     // Prize selectors are raw GBP and belong to one successfully loaded competition/table.
     let prizeBaseline = null;
+    let prizeNote = "";
     function prizeSelectors() {
       const read = id => String(document.getElementById(id)?.value ?? "").trim();
       const texts = ["prize-teams", "prize-first", "prize-last", "prize-tol"].map(read);
@@ -25,10 +26,23 @@
       const loaded = !!prizeBaseline && !!state.activeCompetition && prizeBaseline.id === state.activeCompetition.id;
       if (input) { input.disabled = !loaded; if (!loaded) input.value = ""; }
       const status = document.getElementById("prize-load-status");
-      if (status) status.innerText = loaded ? "Loaded table. Edits remain pending until Save." : "Use Load from game in the bottom bar. Leagues with a native table fill the criteria automatically; otherwise enter them in raw GBP.";
+      if (status) status.innerText = loaded ? prizeLoadedText() : prizeNote || "Use Load from game in the bottom bar. Nothing needs to be typed for leagues with a native table.";
     }
-    function acceptPrizeTable(id, selectors, data) {
-      prizeBaseline = { id, selectors: { ...selectors }, prizes: [...data.prizes] };
+    // FM26 stores base amounts and multiplies them by the league's growth factor on the Rules page.
+    function prizeLoadedText() {
+      const { native, prizes } = prizeBaseline, factor = native?.display_factor;
+      const text = "Loaded table. Edits remain pending until Save.";
+      if (!factor || factor === 1) return text;
+      const shown = v => `£${Math.round(v * factor).toLocaleString("en-GB")}`;
+      return `${text} These are stored base amounts: the Rules page shows them x${factor.toFixed(3)} (first ${shown(prizes[0])}, last ${shown(prizes.at(-1))}).`;
+    }
+    function fillPrizeSelectors(selectors) {
+      for (const [id, field] of [["prize-teams", "teams"], ["prize-first", "first_prize"], ["prize-last", "last_prize"], ["prize-tol", "tolerance"]]) {
+        const input = document.getElementById(id); if (input) input.value = selectors[field];
+      }
+    }
+    function acceptPrizeTable(id, selectors, data, native = null) {
+      prizeBaseline = { id, selectors: { ...selectors }, prizes: [...data.prizes], native };
       const input = document.getElementById("prize-list");
       if (input) input.value = data.prizes.join("\n");
       renderPrizeAvailability();
@@ -52,6 +66,7 @@
     async function savePrizeTable() {
       const id = state.activeCompetition?.id;
       if (!prizeBaseline || !id || prizeBaseline.id !== id) throw new Error("Load this competition prize table before editing");
+      if (prizeBaseline.native) return saveNativePrizeTable(id);
       const selectors = prizeSelectors(), signature = prizeFingerprint(selectors);
       if (signature !== prizeFingerprint(prizeBaseline.selectors)) throw new Error("Prize criteria changed. Load the matching table again before Save.");
       const input = document.getElementById("prize-list"), text = input.value;
@@ -70,44 +85,71 @@
       if (input.value === text) input.value = data.prizes.join("\n");
       return prizeChanges().length === 0;
     }
+    async function saveNativePrizeTable(id) {
+      const { native, prizes } = prizeBaseline;
+      const input = document.getElementById("prize-list"), text = input.value;
+      const amounts = text.trim().split(/\s+/).filter(Boolean).map(Number);
+      if (amounts.length !== prizes.length || amounts.some(v => !Number.isInteger(v) || v < 0 || v > 2000000000)) throw new Error(`Enter exactly ${prizes.length} whole GBP amounts from 0 to 2,000,000,000`);
+      const { comp_index, comp_uid, stage_index } = native;
+      const res = await fetch("/api/competition/prizes/native/update", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ comp_index, comp_uid, stage_index, prizes: amounts, experimental: true }) });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(data.message || "Prize save failed");
+      const written = data.table?.amounts;
+      if (!Array.isArray(written) || written.length !== amounts.length) throw new Error("Prize response has no valid table");
+      if (state.activeCompetition?.id !== id) return false;
+      const draft = input.value, selectors = nativeSelectors(written);
+      acceptPrizeTable(id, selectors, { prizes: written }, native);
+      fillPrizeSelectors(selectors);
+      if (draft !== text) input.value = draft;
+      return prizeChanges().length === 0;
+    }
+    function nativeSelectors(amounts) { return { teams: amounts.length, first_prize: amounts[0], last_prize: amounts.at(-1), tolerance: 0 }; }
     function competitionPageChanges() {
       const changes = [...competitionFieldChanges(), ...prizeChanges()];
       for (const action of pendingActions.get(`competition:${state.activeCompetition?.id}`) || []) changes.push({ label: action.label });
       return changes;
     }
-    // The Rules page shows the display currency, so typed values often miss the raw-GBP table.
-    // When the league has a native stage chain, its table supplies exact raw-GBP criteria.
-    async function nativePrizeSelectors(id) {
-      const uid = state.liveCompetitions?.[id]?.unique_id;
-      if (!state.connected || !uid) return null;
+    // Leagues with a native stage chain are read directly by identity: typed values are not used at all.
+    // Otherwise returns the reason, and the typed criteria drive a value search.
+    async function nativePrizeTable(id) {
+      const uid = competitionUid(id);
+      if (!state.connected || !uid) return { reason: "the competition's unique id is unknown" };
       try {
         const res = await fetch("/api/competition/prizes/native", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comp_index: id, comp_uid: uid }) });
-        const data = await readJson(res), amounts = data.tables?.[0]?.amounts;
-        if (!res.ok || !Array.isArray(amounts) || amounts.length < 2 || amounts.length > 64) return null;
-        if (amounts.some(v => !Number.isInteger(v) || v <= 0) || amounts.at(-1) > amounts[0]) return null;
-        if (state.activeCompetition?.id !== id) return null;
-        const selectors = { teams: amounts.length, first_prize: amounts[0], last_prize: amounts.at(-1), tolerance: 0 };
-        for (const [input, field] of [["prize-teams", "teams"], ["prize-first", "first_prize"], ["prize-last", "last_prize"], ["prize-tol", "tolerance"]]) {
-          const el = document.getElementById(input); if (el) el.value = selectors[field];
-        }
-        return selectors;
-      } catch { return null; }
+        const data = await readJson(res), table = data.tables?.[0], amounts = table?.amounts;
+        if (!res.ok) return { reason: data.message || `request failed (${res.status})` };
+        if (!Array.isArray(amounts) || amounts.length < 2 || amounts.some(v => !Number.isInteger(v) || v < 0)) return { reason: "the native table is not valid" };
+        return { amounts, native: { comp_index: id, comp_uid: uid, stage_index: table.stage_index, display_factor: table.display_factor } };
+      } catch (error) { return { reason: error.message }; }
     }
     async function loadCompetitionPage() {
       const id = state.activeCompetition?.id;
       if (!id) throw new Error("Select a competition first");
-      const selectors = await nativePrizeSelectors(id) || (prizeConfigured() ? prizeSelectors() : null);
       const epoch = ++competitionReadEpoch;
       const res = await fetch(state.connected ? "/api/competition/native" : "/api/context/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ competition_id: id }) });
       const data = await readJson(res), comp = data.competition || data.active_competition;
       if (!res.ok) throw new Error(data.message || "Competition load failed");
-      const prizes = selectors ? await prizeRequest(undefined, selectors) : null;
+      rememberCompetitionUid(id, data.unique_id);
+      const table = await nativePrizeTable(id);
+      const typed = !table.native && prizeConfigured() ? prizeSelectors() : null;
+      let prizes = null;
+      if (typed) {
+        try { prizes = await prizeRequest(undefined, typed); }
+        catch (error) { throw new Error(`${error.message} (direct read unavailable: ${table.reason})`); }
+      }
       if (state.activeCompetition?.id !== id || comp?.id !== id || epoch !== competitionReadEpoch) throw new Error("Competition changed while loading");
-      if (selectors && prizeFingerprint(selectors) !== prizeFingerprint(prizeSelectors())) throw new Error("Prize criteria changed while loading");
+      if (typed && prizeFingerprint(typed) !== prizeFingerprint(prizeSelectors())) throw new Error("Prize criteria changed while loading");
       competitionBaseline = { ...comp }; nativeCompetitionSyncedId = id;
       state.competitionDirty = false;
       pendingActions.delete(`competition:${id}`);
-      if (prizes) acceptPrizeTable(id, selectors, prizes); else prizeBaseline = null;
+      prizeNote = "";
+      if (table.native) {
+        const selectors = nativeSelectors(table.amounts);
+        acceptPrizeTable(id, selectors, { prizes: table.amounts }, table.native);
+        fillPrizeSelectors(selectors);
+      } else if (typed) acceptPrizeTable(id, typed, prizes);
+      else { prizeBaseline = null; prizeNote = `Prize table not loaded: ${table.reason}. Enter the criteria to search by value.`; }
       displayCompetition(comp);
       return true;
     }
@@ -120,10 +162,8 @@
       renderCompetitionValues();
       if (prizeBaseline?.id === state.activeCompetition.id) {
         const s = prizeBaseline.selectors;
-        for (const [id, field] of [["prize-teams", "teams"], ["prize-first", "first_prize"], ["prize-last", "last_prize"], ["prize-tol", "tolerance"]]) {
-          const input = document.getElementById(id); if (input) input.value = s[field];
-        }
-        acceptPrizeTable(state.activeCompetition.id, s, { prizes: prizeBaseline.prizes });
+        fillPrizeSelectors(s);
+        acceptPrizeTable(state.activeCompetition.id, s, { prizes: prizeBaseline.prizes }, prizeBaseline.native);
       }
       return true;
     }

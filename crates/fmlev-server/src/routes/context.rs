@@ -1140,7 +1140,10 @@ pub async fn read_competition_native(
     super::search::warm(&state, &[super::search::Warm::Competition(payload.competition_id)]).await;
     let mut w = state.inner.write().await;
     match w.context_mgr.read_competition_native(payload.competition_id) {
-        Ok(comp) => (StatusCode::OK, Json(serde_json::json!({ "status": "success", "competition": comp }))),
+        Ok(comp) => {
+            let uid = w.context_mgr.competition_uid(payload.competition_id).ok();
+            (StatusCode::OK, Json(serde_json::json!({ "status": "success", "competition": comp, "unique_id": uid })))
+        }
         Err(error) => api_error(StatusCode::BAD_REQUEST, error),
     }
 }

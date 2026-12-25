@@ -26,6 +26,7 @@ use fmlev_mem::{parse_process_maps, LinuxMemoryDriver};
 use crate::error::{CoreError, Result};
 use crate::models::ClubFinances;
 use crate::native_rtti::ModuleImage;
+use crate::native_transfer::{apply_transaction, NativeEdit};
 
 const CHUNK: usize = 16 << 20;
 const DETAILS_OFFSET: usize = 0x100;
@@ -355,6 +356,8 @@ impl NativeClubRecord {
             .then_some(name)
     }
 
+    // --- Writes ---
+
     fn checked_main_stadium(&self, driver: &LinuxMemoryDriver) -> Result<(usize, Option<ModuleImage>)> {
         self.validate(driver)?;
         let team = self.first_team.ok_or_else(|| invalid("Club has no mapped first team"))?;
@@ -384,33 +387,11 @@ impl NativeClubRecord {
         Ok((stadium, image))
     }
 
-    // --- Writes ---
-
     fn apply_patches(&self, driver: &LinuxMemoryDriver, patches: &[FieldPatch]) -> Result<()> {
-        let mut applied: Vec<&FieldPatch> = Vec::new();
-        for patch in patches {
-            if patch.old_bytes == patch.new_bytes {
-                continue;
-            }
-            if let Err(err) = driver.write_bytes(patch.address, &patch.new_bytes) {
-                self.rollback_patches(driver, &applied);
-                return Err(invalid(&format!("Failed writing {}: {err}", patch.label)));
-            }
-            let mut readback = vec![0u8; patch.new_bytes.len()];
-            if driver.read_bytes(patch.address, &mut readback).is_err() || readback != patch.new_bytes {
-                self.rollback_patches(driver, &applied);
-                let _ = driver.write_bytes(patch.address, &patch.old_bytes);
-                return Err(invalid(&format!("Readback mismatch for {}", patch.label)));
-            }
-            applied.push(patch);
-        }
-        Ok(())
-    }
-
-    fn rollback_patches(&self, driver: &LinuxMemoryDriver, applied: &[&FieldPatch]) {
-        for patch in applied.iter().rev() {
-            let _ = driver.write_bytes(patch.address, &patch.old_bytes);
-        }
+        let edits: Vec<_> = patches.iter().map(|patch| {
+            NativeEdit::new(patch.address, patch.old_bytes.clone(), patch.new_bytes.clone(), patch.label)
+        }).collect();
+        apply_transaction(driver, &edits)
     }
 
     pub fn write_balance(&self, driver: &LinuxMemoryDriver, value: i64) -> Result<()> {
@@ -552,9 +533,15 @@ impl NativeClubRecord {
         if (previous.stadium_capacity != requested.stadium_capacity || previous.stadium_expansion_cap != requested.stadium_expansion_cap)
             && (requested.stadium_capacity > 0 || requested.stadium_expansion_cap > 0)
         {
-            let stadium = self.stadium.ok_or_else(|| invalid("Stadium not mapped; cannot update stadium capacities"))?;
+            let (stadium, _) = self.checked_main_stadium(driver)?;
+            if requested.stadium_capacity > 500_000 || requested.stadium_expansion_cap > 500_000 {
+                return Err(invalid("Stadium capacity and expansion capacity must be at most 500,000"));
+            }
             if previous.stadium_capacity != requested.stadium_capacity && requested.stadium_capacity > 0 {
                 let old = driver.read::<u32>(stadium + STADIUM_CAP_OFFSET)?;
+                if old != previous.stadium_capacity {
+                    return Err(invalid("Stadium capacity changed. Reload the club before editing"));
+                }
                 patches.push(FieldPatch {
                     address: stadium + STADIUM_CAP_OFFSET,
                     old_bytes: old.to_le_bytes().to_vec(),
@@ -564,6 +551,9 @@ impl NativeClubRecord {
             }
             if previous.stadium_expansion_cap != requested.stadium_expansion_cap && requested.stadium_expansion_cap > 0 {
                 let old = driver.read::<u32>(stadium + STADIUM_EXP_OFFSET)?;
+                if old != previous.stadium_expansion_cap {
+                    return Err(invalid("Stadium expansion capacity changed. Reload the club before editing"));
+                }
                 patches.push(FieldPatch {
                     address: stadium + STADIUM_EXP_OFFSET,
                     old_bytes: old.to_le_bytes().to_vec(),
@@ -625,6 +615,7 @@ mod tests {
         vector_data[2] = team + 8;
         driver.write(club + FIRST_TEAM_VECTOR_OFFSET, &vector).unwrap();
         driver.write(club + FIRST_TEAM_VECTOR_OFFSET + 8, &(vector + 8)).unwrap();
+        driver.write(club + FIRST_TEAM_VECTOR_OFFSET + 16, &(vector + 8)).unwrap();
 
         // Details header
         driver.write(details + 0xd0, &1899u16).unwrap(); // founding year
@@ -648,6 +639,9 @@ mod tests {
         driver.write(team + STADIUM_PTR_OFFSET, &stadium).unwrap();
 
         // Stadium header
+        driver.write(stadium + 8, &21i32).unwrap();
+        driver.write(stadium + 0xc, &450u32).unwrap();
+        driver.write(stadium + 0x10, &450u32).unwrap();
         driver.write(stadium + STADIUM_CAP_OFFSET, &65_000u32).unwrap();
         driver.write(stadium + STADIUM_EXP_OFFSET, &100_000u32).unwrap();
 
@@ -726,6 +720,26 @@ mod tests {
         assert_eq!(f.record.read_sugar_daddy(&f.driver).unwrap(), 3);
         assert_eq!(f.record.read_reputations(&f.driver).unwrap(), (9500, 7500));
         assert_eq!(f.record.read_stadium_capacities(&f.driver).unwrap(), (80_000, 110_000));
+    }
+
+    #[test]
+    fn stadium_write_rejects_stale_capacity_or_relinked_team_stadium() {
+        let f = mock_club();
+        let previous = ClubFinances {
+            stadium_capacity: 65_000,
+            stadium_expansion_cap: 100_000,
+            ..Default::default()
+        };
+        let requested = ClubFinances { stadium_capacity: 80_000, ..previous.clone() };
+        let stadium = f.record.stadium.unwrap();
+        f.driver.write(stadium + STADIUM_CAP_OFFSET, &60_000u32).unwrap();
+        assert!(f.record.write_club_edits(&f.driver, &previous, &requested).is_err());
+        assert_eq!(f.record.read_stadium_capacities(&f.driver).unwrap().0, 60_000);
+        f.driver.write(stadium + STADIUM_CAP_OFFSET, &65_000u32).unwrap();
+        let team = f.record.first_team.unwrap();
+        f.driver.write(team + STADIUM_PTR_OFFSET, &0usize).unwrap();
+        assert!(f.record.write_club_edits(&f.driver, &previous, &requested).is_err());
+        assert_eq!(f.record.read_stadium_capacities(&f.driver).unwrap().0, 65_000);
     }
 
     #[test]

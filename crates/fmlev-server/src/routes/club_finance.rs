@@ -64,21 +64,32 @@ pub async fn update_club_embargo(State(state): State<ServerState>, Json(req): Js
         )
         .into_response();
     }
-    let (driver, record) = match driver_and_record(&state, req.club_id).await {
-        Ok(found) => found,
-        Err(response) => return response,
+    if req.club_id <= 0 {
+        return api_error(StatusCode::BAD_REQUEST, "A positive club ID is required").into_response();
+    }
+    super::search::warm(&state, &[super::search::Warm::Club(req.club_id)]).await;
+    let session = state.inner.clone().write_owned().await;
+    let Some(driver) = session.context_mgr.session.as_ref().map(|session| session.driver) else {
+        return api_error(StatusCode::BAD_REQUEST, "Attach to FM26 with a save loaded first").into_response();
     };
-    // The write lock serializes writes; the transaction re-checks identity before writing.
-    let _writes = state.inner.write().await;
-    match write_embargo(&driver, &record, &req.edit) {
-        Ok(embargo) => Json(serde_json::json!({
+    match tokio::task::spawn_blocking(move || {
+        let _session = session;
+        let record = NativeClubRecord::discover(&driver, req.club_id)?;
+        let image = fmlev_core::native_rtti::ModuleImage::discover(&driver)?;
+        if !image.is_some_and(|image| image.is_type(&driver, record.club, ".?AVCLUB@db@@")) {
+            return Err(fmlev_core::error::CoreError::InvalidValue("Club type could not be verified".into()));
+        }
+        write_embargo(&driver, &record, &req.edit)
+    }).await {
+        Ok(Ok(embargo)) => Json(serde_json::json!({
             "status": "ok",
+            "club_id": req.club_id,
             "message": "Embargo written and read back. Reopen the club page in FM26 to see it.",
             "embargo": embargo,
             "verification": "Experimental: transactional write with readback; not proven in game (no screen check, day tick or save/reload).",
-        }))
-        .into_response(),
-        Err(error) => api_error(StatusCode::BAD_REQUEST, error).into_response(),
+        })).into_response(),
+        Ok(Err(error)) => api_error(super::core_status(&error), error).into_response(),
+        Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
 }
 

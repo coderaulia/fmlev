@@ -143,6 +143,9 @@
                 <input id="player-morale-value" type="number" min="1" max="20" step="1" class="form-control" disabled>
                 <button class="btn btn-sm" onclick="loadPlayerMorale()">Refresh</button>
                 <button id="player-morale-apply" class="btn btn-sm" onclick="applyPlayerMorale()" disabled>Set morale</button>
+                <button id="player-freeze-start" class="btn btn-sm" onclick="setPlayerFreeze(true)" disabled>Freeze morale</button>
+                <button class="btn btn-sm" onclick="setPlayerFreeze(false)">Stop freeze</button>
+                <p id="player-freeze-status" class="unverified-note" aria-live="polite"></p>
                 <p id="player-morale-status" class="unverified-note" aria-live="polite">Reading morale...</p>
               </div>
               <div class="quick-action-group">

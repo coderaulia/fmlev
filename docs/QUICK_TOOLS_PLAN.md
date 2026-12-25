@@ -21,7 +21,7 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Heal Player | experimental | `PUT /api/player/welfare {action: "heal"}` shortens the injury so FM26 ends it on the next day, and sets condition, sharpness and jadedness. The injury list is never resized. Not checked in game. | A+0xf8 list, A+0x258/+0x25a/+0x25c |
 | Max Match Fitness | discovery | Verify condition, sharpness and jadedness before exposing writes | P+0x258/+0x25a/+0x25c |
 | Destroy | partial | Morale part only: the player morale editor (set 1) and the squad tool `destroy` (morale 1). The condition drain waits for a verified condition offset. | UI "demoralize and drain condition" |
-| Freeze Player | todo | Server-side job that re-writes chosen verified fields every ~1.5 s while enabled. Stops on detach or identity mismatch. | `PlayerFreezerService`, 1.5 s timer |
+| Freeze Player | partial | Player morale can be frozen for one player at a time. The server checks every 1.5 s and stops on reattach or failed identity check. Stop freeze leaves the latest morale value in place. Live throwaway-save trial pending. | `PlayerFreezerService`, 1.5 s timer |
 | Remove Unhappiness | experimental | `clear_unhappiness` ends the contract's open unhappiness events with today's date, as the game's own worker does. Not checked in game. | contract+0x30 ring |
 | Remove Ban & Suspensions | todo | Scalar-only zeroing of ban record fields (+0x16 u16, +0x18/+0x1a/+0x1c/+0x1d). Their removal of the record from the list is **blocked**. | `ClearPlayerBansAndSuspensions` |
 | Trained at Club (HGC) / Trained at Nation (HGN) | opt-in | Mastantuono’s club and nation records showed Fully Eligible after reload. A full list requires the approved remote allocation. Registration enforcement and later resizing remain unverified. | `EnsureHomeGrownStatus` |
@@ -52,7 +52,7 @@ Status: **done** = shipped and checked in game; **partial** = shipped but incomp
 | Unsackable | experimental | `GET/POST /api/manager/unsackable {enabled, experimental}`: bit 0x01 of the human manager dword +0x404 only (registration bits kept), readback and rollback. Lead only: not traced in the DLL, not checked in game. | `ManagerSecurityService`, +0x404 byte = 1 |
 | Renew (+3 yrs) | partial | Per player `/api/player/contract/extend {years}`; squad `POST /api/club/squad-tool {club_id, tool: "renew", years}` (1..10, one transaction per player). Squad run not checked live. | - |
 | Release / Expire | partial | Terminate contract (checked in game, per player); squad version is high risk | - |
-| Apply to all squads | todo | Option to include the club's other teams (B, U19, ...) via the club's team vector | checkbox |
+| Apply to all squads | partial | Checkbox for Inspire, Destroy and Renew. Uses verified ownership of the club team vector and deduplicates squad entries. Read-only live checks completed. | checkbox |
 
 ## Other tools integrated on 2026-11-08
 
@@ -67,3 +67,27 @@ effects of unverified metadata edits remain open.
 2. Freeze Player (a job over existing verified writes).
 3. Mapping work: bans, team cohesion, partnerships, unhappiness, per-player registration.
 4. Blocked items: only if a Rule 7-safe path turns up.
+
+
+## Read-only follow-up (2026-11-20)
+
+On FM26 PID 41183, `fmscan entity`, `vec`, `graph` and the Rust squad resolver agreed on the club-owned team list.
+Barcelona (index 1074, UID 1708) had two teams. Rust accepted 27 of 31 slots in the first team and 51 of 51 in the other team.
+Persib Bandung (index 2078, UID 116140) had four owned teams, with four valid slots in the first and empty squad vectors in the other three.
+The opt-in checks the player's full contract and skips players whose club ownership cannot be verified. In this save index 2313 belonged to HNŠK Moslavina Kutina.
+
+For Lamine Yamal (index 40629, UID 2000256231), `fmscan dump 41183 0x13a04f6d0 48` returned raw
+u16 values 10000, 80 and 8789 at the candidate ACTUAL_PLAYER offsets +0x258, +0x25a and +0x25c.
+`fmscan player-data 41183 40629 2000256231 --record 0x13a04f5c8 --json` decoded
+Consistency 16, Dirtiness 8, Important Matches 18, Injury Proneness 6 and Versatility 12.
+Fitness field meanings and the hidden attributes still need in-game comparison.
+No game-memory writes, day tick, or save/reload were performed.
+
+## Club debt and embargo follow-up
+
+The Bank loans card can zero the four monetary fields on all reviewed loans in one transaction.
+The request names the selected club and carries the reviewed loan addresses. The server validates the
+build, club identity, and loan list before writing. Loan dates, flags, records and vector bounds stay intact.
+Embargo edits resolve the requested club while holding the session lock for the transaction. Both paths
+require experimental opt-in. Their in-game enforcement and downstream financial effects still need a
+throwaway-save trial.

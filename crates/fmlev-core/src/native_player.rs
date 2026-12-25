@@ -33,7 +33,7 @@ pub(crate) fn player_uid_from_words(first: u32, second: u32) -> Option<u32> {
     }
 }
 
-fn read_player_uid(driver: &LinuxMemoryDriver, address: usize) -> Result<u32> {
+pub(crate) fn read_player_uid(driver: &LinuxMemoryDriver, address: usize) -> Result<u32> {
     player_uid_from_words(driver.read::<u32>(address + UID)?, driver.read::<u32>(address + UID + 4)?)
         .ok_or_else(|| invalid("Native player identity words are not a valid uid"))
 }

@@ -40,6 +40,7 @@ pub async fn bind_server(port: u16) -> anyhow::Result<(tokio::net::TcpListener, 
                 game_plugin_base: None,
             });
             let mut w = initial_state.inner.write().await;
+            *initial_state.player_freeze.lock().await = None;
             w.pid = Some(pid);
             w.exe_path = Some(proc.exe_path.to_string_lossy().to_string());
             w.is_proton = proc.is_proton;

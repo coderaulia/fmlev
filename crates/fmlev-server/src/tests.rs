@@ -1210,6 +1210,7 @@ async fn squad_tools_and_unsackable_validate_and_gate() {
         r#"{"club_id":7,"tool":"renew","years":11}"#,
         r#"{"club_id":7,"tool":"destroy","years":3}"#,
         r#"{"club_id":7,"tool":"inspire","extra":1}"#,
+        r#"{"club_id":7,"tool":"inspire","all_squads":"yes"}"#,
     ] {
         let response = app.clone().oneshot(json_post("/api/club/squad-tool", body)).await.unwrap();
         assert!(response.status().is_client_error(), "{body}");
@@ -1217,6 +1218,8 @@ async fn squad_tools_and_unsackable_validate_and_gate() {
     // A valid body without a game is a 400, not a write.
     let detached = app.clone().oneshot(json_post("/api/club/squad-tool", r#"{"club_id":7,"tool":"renew","years":3}"#)).await.unwrap();
     assert_eq!(detached.status(), StatusCode::BAD_REQUEST);
+    let all_squads = app.clone().oneshot(json_post("/api/club/squad-tool", r#"{"club_id":7,"tool":"destroy","all_squads":true}"#)).await.unwrap();
+    assert_eq!(all_squads.status(), StatusCode::BAD_REQUEST);
     // Unsackable: 501 without the opt-in, 400 detached with it, strict fields.
     let gated = app.clone().oneshot(json_post("/api/manager/unsackable", r#"{"enabled":true}"#)).await.unwrap();
     assert_eq!(gated.status(), StatusCode::NOT_IMPLEMENTED);
@@ -1259,6 +1262,42 @@ async fn overlay_readiness_requires_a_matching_live_session() {
     let (result, ()) = tokio::join!(crate::wait_for_overlay(&state, Duration::from_secs(2)), attach);
     result.unwrap();
     assert!(ready(app).await);
+}
+
+#[tokio::test]
+async fn player_freeze_validates_requests_and_can_stop_when_detached() {
+    let app = create_router(ServerState::from_inner(Arc::new(RwLock::new(offline_app_state()))));
+    for (body, expected) in [
+        (r#"{"player_id":7,"player_uid":70,"morale":21}"#, StatusCode::BAD_REQUEST),
+        (r#"{"player_id":7,"player_uid":70,"morale":10,"fitness":100}"#, StatusCode::UNPROCESSABLE_ENTITY),
+        (r#"{"player_id":7,"player_uid":70,"morale":10}"#, StatusCode::BAD_REQUEST),
+    ] {
+        let request = Request::put("/api/player/freeze")
+            .header("content-type", "application/json")
+            .body(Body::from(body)).unwrap();
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), expected);
+    }
+    for method in ["DELETE", "GET"] {
+        let request = Request::builder().method(method).uri("/api/player/freeze")
+            .body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::json!({"active":null}));
+    }
+}
+
+#[tokio::test]
+async fn bulk_loan_clear_requires_opt_in_reviewed_loans_and_live_session() {
+    let app = create_router(ServerState::from_inner(Arc::new(RwLock::new(offline_app_state()))));
+    for (body, expected) in [
+        (r#"{"club_id":7,"loan_addresses":["0x12345"]}"#, StatusCode::NOT_IMPLEMENTED),
+        (r#"{"club_id":7,"loan_addresses":[],"experimental":true}"#, StatusCode::BAD_REQUEST),
+        (r#"{"club_id":7,"loan_addresses":["0x12345"],"experimental":true}"#, StatusCode::BAD_REQUEST),
+    ] {
+        let response = app.clone().oneshot(json_post("/api/club/loans/clear", body)).await.unwrap();
+        assert_eq!(response.status(), expected);
+    }
 }
 
 #[tokio::test]

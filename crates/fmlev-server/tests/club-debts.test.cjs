@@ -111,3 +111,19 @@ test('sponsor apply sends changed values only and a declined confirmation sends 
   assert.equal(await declined.run('applyClubSponsor(0)'), false);
   assert.equal(declined.requests.some(r => r.url === '/api/club/sponsors/update'), false);
 });
+
+test('bulk zero targets the reviewed club and rejects a stale selection', async () => {
+  const ui = app();
+  ui.run('state.connected = true; toggleClubDebtEditing(true)');
+  await ui.run('loadClubLoans()');
+  assert.match(ui.els['club-loans-body'].innerHTML, /Zero all loan amounts/);
+  ui.run("state.activeClub = { club_id: 8 }");
+  await ui.run('loadClubSponsors()');
+  assert.equal(await ui.run('zeroAllClubLoans()'), false);
+  assert.equal(await ui.run('zeroClubLoan(0)'), false);
+  ui.run("state.activeClub = { club_id: 7 }");
+  assert.equal(await ui.run('zeroAllClubLoans()'), true);
+  assert.deepEqual(ui.requests.filter(request => request.url.endsWith('/clear')), [
+    { url: '/api/club/loans/clear', body: { club_id: 7, loan_addresses: [loan.address], experimental: true } },
+  ]);
+});

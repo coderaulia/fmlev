@@ -33,10 +33,10 @@ impl GameContextManager {
         let session = self.session.as_ref().ok_or_else(|| CoreError::InvalidValue("No live session".into()))?;
         record.write_squad_number(&session.driver, number)
     }
-    /// Reads the selected native morale byte and optionally writes a change against a fresh baseline.
-    pub fn player_morale(
-        &mut self, id: i32, edit: Option<(u32, u8, u8)>,
-    ) -> Result<(u32, u8)> {
+    /// Captures the validated player and process for checked morale operations.
+    pub fn morale_target(
+        &mut self, id: i32,
+    ) -> Result<(fmlev_mem::LinuxMemoryDriver, crate::native_player::NativePlayerRecord, u32)> {
         let driver = self.session.as_ref().filter(|s| s.bases.game_assembly_base.is_some())
             .map(|s| s.driver).ok_or_else(|| CoreError::InvalidValue("Attach to FM26 first".into()))?;
         let image = ModuleImage::discover(&driver)?.ok_or_else(|| CoreError::InvalidValue("game_plugin.dll is not mapped".into()))?;
@@ -45,8 +45,17 @@ impl GameContextManager {
         if !image.is_type(&driver, actual, ".?AVACTUAL_PLAYER@db@@") {
             return Err(CoreError::InvalidValue("Morale is unavailable for this native player type".into()));
         }
+        let uid = record.uid;
+        Ok((driver, record, uid))
+    }
+
+    /// Reads the selected native morale byte and optionally writes a change against a fresh baseline.
+    pub fn player_morale(
+        &mut self, id: i32, edit: Option<(u32, u8, u8)>,
+    ) -> Result<(u32, u8)> {
+        let (driver, record, target_uid) = self.morale_target(id)?;
         let value = if let Some((uid, expected, value)) = edit {
-            if uid != record.uid {
+            if uid != target_uid {
                 return Err(CoreError::InvalidValue("Player identity changed. Read morale again".into()));
             }
             record.write_morale_from(&driver, value, Some(expected))?;
@@ -60,7 +69,7 @@ impl GameContextManager {
         } else {
             record.read_morale(&driver)?
         };
-        Ok((record.uid, value))
+        Ok((target_uid, value))
     }
 
 }

@@ -16,6 +16,7 @@ pub mod inspector;
 pub mod mutations;
 pub mod prizes;
 pub mod squad;
+mod club_squads;
 pub mod registration;
 pub mod welfare;
 pub mod club_money;

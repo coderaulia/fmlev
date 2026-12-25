@@ -12,7 +12,7 @@ const reply = (map) => async (url) => {
 function app(map = {}, connected = true) {
   const ui = createUi({
     fetch: reply(map),
-    ids: ['squad-tools-years', 'squad-tools-status', 'unsackable-experimental', 'unsackable-on', 'unsackable-off', 'unsackable-state'],
+    ids: ['squad-tools-years', 'squad-tools-all', 'squad-tools-status', 'unsackable-experimental', 'unsackable-on', 'unsackable-off', 'unsackable-state'],
     tabs: ['tab-club'],
   });
   ui.run(`state.connected = ${connected}; state.activeClub = { club_id: 7, club_name: 'Club' };`);
@@ -28,14 +28,17 @@ test('the card is on the club page, registered, and unsackable is opt-in', () =>
   assert.ok(JSON.parse(read('manifest.json')).scripts.includes('js/pages/club-squad-tools.js'));
 });
 
-test('squad tools send only the club, the tool and years for renew', async () => {
+test('squad tools send years and all squads only when applicable', async () => {
   const ui = app({ '/api/club/squad-tool': { body: { message: 'destroy: 25 changed, 0 unchanged, 1 skipped' } } });
   assert.equal(await ui.run("applySquadTool('destroy')"), true);
   ui.els['squad-tools-years'].value = '3';
   assert.equal(await ui.run("applySquadTool('renew')"), true);
+  ui.els['squad-tools-all'].checked = true;
+  assert.equal(await ui.run("applySquadTool('renew')"), true);
   assert.deepEqual(ui.requests.map(r => [r.url, r.body]), [
     ['/api/club/squad-tool', { club_id: 7, tool: 'destroy' }],
     ['/api/club/squad-tool', { club_id: 7, tool: 'renew', years: 3 }],
+    ['/api/club/squad-tool', { club_id: 7, tool: 'renew', years: 3, all_squads: true }],
   ]);
   assert.match(ui.els['squad-tools-status'].textContent, /25 changed/);
 });

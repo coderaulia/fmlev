@@ -1,7 +1,7 @@
     // ---- Club bank loans and sponsor deals (native reads; scalar writes require opt-in). ----
     // Writes need the unchecked "Enable experimental ..." box, send experimental: true and only the fields that changed.
     // The lists are never resized: there is no remove; "Zero amounts" keeps the loan and sets its amounts to 0.
-    const clubDebts = { clubId: null, loans: null, sponsors: null, listPresent: true, editing: false };
+    const clubDebts = { loanClubId: null, sponsorClubId: null, loans: null, sponsors: null, listPresent: true, editing: false };
 
     function debtDate(day, year) {
       if (!Number.isInteger(day) || !Number.isInteger(year)) return "Unavailable";
@@ -37,7 +37,7 @@
     function renderClubLoans() {
       const box = document.getElementById("club-loans-body");
       if (!box) return;
-      const loans = clubDebts.loans;
+      const loans = clubDebts.loanClubId === state.activeClub?.club_id ? clubDebts.loans : null;
       if (loans === null) { box.innerHTML = `<p class="unverified-note">Press Read loans to read this club's bank loans from the game.</p>`; return; }
       if (!loans.length) { box.innerHTML = `<p class="hint">This club has no bank loans in the game's data.</p>`; return; }
       const edit = clubDebts.editing;
@@ -56,14 +56,15 @@
           <td>${edit ? `<button class="btn btn-primary" onclick="applyClubLoan(${i})">Apply</button>
                         <button class="btn" onclick="zeroClubLoan(${i})" title="Sets the amounts to 0; the loan stays in the list">Zero amounts</button>` : ""}</td></tr>`;
       }).join("");
-      box.innerHTML = `<table class="debt-table"><thead><tr><th>#</th><th>Type</th><th>Original debt</th><th>Monthly repayment</th><th>Monthly interest</th>
+      const bulk = edit ? `<button class="btn" onclick="zeroAllClubLoans()">Zero all loan amounts</button>` : "";
+      box.innerHTML = `${bulk}<table class="debt-table"><thead><tr><th>#</th><th>Type</th><th>Original debt</th><th>Monthly repayment</th><th>Monthly interest</th>
         <th>Conditional repayment</th><th>Start</th><th>End</th><th>Flags</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
     function renderClubSponsors() {
       const box = document.getElementById("club-sponsors-body");
       if (!box) return;
-      const sponsors = clubDebts.sponsors;
+      const sponsors = clubDebts.sponsorClubId === state.activeClub?.club_id ? clubDebts.sponsors : null;
       if (sponsors === null) { box.innerHTML = `<p class="unverified-note">Press Read sponsors to read this club's sponsor deals from the game.</p>`; return; }
       if (!clubDebts.listPresent) { box.innerHTML = `<p class="hint">The game holds no sponsor list for this club.</p>`; return; }
       if (!sponsors.length) { box.innerHTML = `<p class="hint">This club has no sponsor deals.</p>`; return; }
@@ -88,7 +89,7 @@
         const clubId = debtClubId();
         const data = await clubDebtRequest("/api/club/loans", { club_id: clubId });
         if (state.activeClub?.club_id !== clubId) return false;
-        clubDebts.clubId = clubId;
+        clubDebts.loanClubId = clubId;
         clubDebts.loans = data.loans;
         renderClubLoans();
         return true;
@@ -99,7 +100,7 @@
         const clubId = debtClubId();
         const data = await clubDebtRequest("/api/club/sponsors", { club_id: clubId });
         if (state.activeClub?.club_id !== clubId) return false;
-        clubDebts.clubId = clubId;
+        clubDebts.sponsorClubId = clubId;
         clubDebts.sponsors = data.sponsors;
         clubDebts.listPresent = data.list_present !== false;
         renderClubSponsors();
@@ -134,6 +135,7 @@
     async function sendLoanUpdate(loan, changes, summary) {
       const clubId = debtClubId();
       if (!clubDebts.editing) throw new Error("Tick the experimental box first");
+      if (clubDebts.loanClubId !== clubId) throw new Error("Read the loans for the selected club first");
       if (!debtConfirm(`${summary}\n\nUse a throwaway save. A repayment or sponsor value edit was checked live. Other effects are unverified.`)) return false;
       const data = await clubDebtRequest("/api/club/loans/update", {
         club_id: clubId, loan_index: loan.index, loan_address: loan.address, ...changes, experimental: true,
@@ -158,6 +160,23 @@
       } catch (error) { showToast(error.message, "error"); return false; }
     }
 
+    async function zeroAllClubLoans() {
+      try {
+        const clubId = debtClubId();
+        if (!state.connected || clubDebts.loanClubId !== clubId || !clubDebts.loans?.length) {
+          throw new Error("Read the loans for the selected club first");
+        }
+        if (!clubDebts.editing) throw new Error("Tick the experimental box first");
+        const loanAddresses = clubDebts.loans.map(loan => loan.address);
+        if (!debtConfirm(`Zero all amounts on ${loanAddresses.length} loan(s) for ${state.activeClub?.club_name || "this club"}? The loan records stay in the list. Use a throwaway save.`)) return false;
+        const data = await clubDebtRequest("/api/club/loans/clear", {
+          club_id: clubId, loan_addresses: loanAddresses, experimental: true,
+        });
+        showToast(data.message || "Loan amounts cleared", "success");
+        return state.activeClub?.club_id === clubId ? loadClubLoans() : true;
+      } catch (error) { showToast(error.message, "error"); return false; }
+    }
+
     async function applyClubSponsor(index) {
       try {
         const sponsor = clubDebts.sponsors?.[index];
@@ -175,6 +194,7 @@
         if (!Object.keys(body).length) throw new Error("Nothing changed on this deal");
         if (!debtConfirm(`Write ${Object.keys(body).join(", ")} on sponsor deal ${index + 1}?\n\nUse a throwaway save. A repayment or sponsor value edit was checked live. Other effects are unverified.`)) return false;
         const clubId = debtClubId();
+        if (clubDebts.sponsorClubId !== clubId) throw new Error("Read the sponsors for the selected club first");
         const data = await clubDebtRequest("/api/club/sponsors/update", {
           club_id: clubId, sponsor_index: index, sponsor_address: sponsor.address, ...body, experimental: true,
         });

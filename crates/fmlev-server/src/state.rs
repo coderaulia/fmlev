@@ -10,11 +10,12 @@ pub struct ServerState {
     pub inner: Arc<RwLock<AppState>>,
     /// Search index state. Separate from `inner` so queries never wait for a scan or a sync.
     pub search: Arc<std::sync::RwLock<SearchState>>,
+    pub(crate) player_freeze: Arc<tokio::sync::Mutex<Option<Arc<crate::routes::player_freeze::PlayerFreeze>>>>,
 }
 
 impl ServerState {
     pub fn from_inner(inner: Arc<RwLock<AppState>>) -> Self {
-        Self { inner, search: Arc::default() }
+        Self { inner, search: Arc::default(), player_freeze: Arc::default() }
     }
 
     pub fn search_read(&self) -> std::sync::RwLockReadGuard<'_, SearchState> {

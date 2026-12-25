@@ -16,6 +16,8 @@ pub struct SquadToolRequest {
     /// "inspire" (morale 20), "destroy" (morale 1) or "renew" (contract expiry + `years`).
     tool: String,
     years: Option<i32>,
+    #[serde(default)]
+    all_squads: bool,
 }
 
 pub async fn club_squad_tool(State(state): State<ServerState>, Json(req): Json<SquadToolRequest>) -> Response {
@@ -30,21 +32,26 @@ pub async fn club_squad_tool(State(state): State<ServerState>, Json(req): Json<S
         _ => return api_error(StatusCode::BAD_REQUEST, "tool must be inspire, destroy or renew").into_response(),
     };
     super::search::warm(&state, &[super::search::Warm::Club(req.club_id)]).await;
-    let (driver, anchor) = {
-        let mut writes = state.inner.write().await;
-        match writes.context_mgr.club_squad_anchor(req.club_id) {
-            Ok(found) => found,
-            Err(error) => return api_error(core_status(&error), error).into_response(),
-        }
-    };
-    // The teammate search scans process memory, so it runs with no lock held.
     let tool = req.tool.clone();
-    let result = tokio::task::spawn_blocking(move || match tool.as_str() {
-        "inspire" => anchor.set_squad_morale(&driver, fmlev_core::native_player::MORALE_MAX),
-        "destroy" => anchor.set_squad_morale(&driver, 1),
-        _ => anchor.extend_squad_contracts(&driver, years),
-    })
-    .await;
+    let result = if req.all_squads {
+        let session = state.inner.clone().write_owned().await;
+        tokio::task::spawn_blocking(move || {
+            session.context_mgr.apply_all_club_squads(req.club_id, &tool, years)
+        }).await
+    } else {
+        let (driver, anchor) = {
+            let mut writes = state.inner.write().await;
+            match writes.context_mgr.club_squad_anchor(req.club_id) {
+                Ok(found) => found,
+                Err(error) => return api_error(core_status(&error), error).into_response(),
+            }
+        };
+        tokio::task::spawn_blocking(move || match tool.as_str() {
+            "inspire" => anchor.set_squad_morale(&driver, fmlev_core::native_player::MORALE_MAX),
+            "destroy" => anchor.set_squad_morale(&driver, 1),
+            _ => anchor.extend_squad_contracts(&driver, years),
+        }).await
+    };
     match result {
         Ok(Ok(report)) => Json(serde_json::json!({
             "status": "success",

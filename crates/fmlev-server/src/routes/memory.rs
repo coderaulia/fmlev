@@ -64,6 +64,7 @@ pub async fn attach_process(
             });
 
             let mut w = state.inner.write().await;
+            *state.player_freeze.lock().await = None;
             w.pid = Some(pid);
             w.exe_path = Some(proc.exe_path.to_string_lossy().to_string());
             w.is_proton = proc.is_proton;

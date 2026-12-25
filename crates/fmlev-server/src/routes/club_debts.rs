@@ -20,6 +20,43 @@ pub struct ClubDebtsRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ClearClubLoansRequest {
+    club_id: i32,
+    loan_addresses: Vec<String>,
+    #[serde(default)]
+    experimental: bool,
+}
+
+pub async fn clear_club_loans(State(state): State<ServerState>, Json(req): Json<ClearClubLoansRequest>) -> Response {
+    if let Some(response) = gate(req.experimental, "Bulk loan") {
+        return response;
+    }
+    if req.club_id <= 0 || req.loan_addresses.is_empty() || req.loan_addresses.len() > fmlev_core::native_club_loans::MAX_LOANS {
+        return api_error(StatusCode::BAD_REQUEST, "Select a club and read its loans first").into_response();
+    }
+    super::search::warm(&state, &[super::search::Warm::Club(req.club_id)]).await;
+    let session = state.inner.clone().write_owned().await;
+    let Some(driver) = session.context_mgr.session.as_ref()
+        .filter(|session| session.bases.game_assembly_base.is_some()).map(|session| session.driver) else {
+        return api_error(StatusCode::BAD_REQUEST, NOT_ATTACHED).into_response();
+    };
+    match tokio::task::spawn_blocking(move || {
+        let _session = session;
+        let record = NativeClubRecord::discover(&driver, req.club_id)?;
+        record.clear_loan_amounts(&driver, &req.loan_addresses)
+    }).await {
+        Ok(Ok(count)) => Json(serde_json::json!({
+            "club_id": req.club_id,
+            "cleared": count,
+            "message": format!("Zeroed amounts for {count} loan(s). Loan records remain in the list."),
+        })).into_response(),
+        Ok(Err(error)) => api_error(core_status(&error), error).into_response(),
+        Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ClubLoanUpdateRequest {
     pub club_id: i32,
     pub loan_index: usize,

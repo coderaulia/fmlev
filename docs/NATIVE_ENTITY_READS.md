@@ -179,7 +179,10 @@ The stadium, city and referee draft modules remain disconnected. The DLL
 contains match-simulation official RTTI names, but those do not identify the
 persistent referee record in the draft.
 
-No live writes or save/reload were performed.
+The existing capacity editor now checks the build, native club/team/stadium
+types, first-team ownership, stadium identity and the capacity baseline before
+using the shared readback-and-rollback transaction. No live writes or
+save/reload were performed.
 
 The guarded city-name field now reads through the main-stadium link. On PID
 41183, the C++ club editor dump and Rust `POST /api/club/native` for club

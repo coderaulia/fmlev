@@ -30,9 +30,11 @@
       let body;
       try { body = squadToolBody(clubId, tool, document.getElementById("squad-tools-years")?.value ?? ""); }
       catch (error) { showToast(error.message, "error"); return false; }
+      if (document.getElementById("squad-tools-all")?.checked) body.all_squads = true;
+      const scope = body.all_squads ? "squads" : "squad";
       const club = state.activeClub?.club_name || "this club";
       const what = tool === "inspire" ? "set morale to 20/20 for" : tool === "destroy" ? "set morale to 1/20 for" : `extend contracts by ${body.years} year(s) for`;
-      if (typeof confirm === "function" && !confirm(`This will ${what} every player in ${club}'s squad now. Continue?`)) return false;
+      if (typeof confirm === "function" && !confirm(`This will ${what} every player in ${club}'s ${scope} now. Continue?`)) return false;
       try {
         const data = await squadToolPost("/api/club/squad-tool", body);
         if (status) status.textContent = data.message || "Done";

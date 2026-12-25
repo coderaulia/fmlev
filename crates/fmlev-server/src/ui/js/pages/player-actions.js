@@ -106,6 +106,8 @@
       const available = state.connected && current && !playerMoraleBusy;
       if (input) { input.disabled = !available; input.value = current?.value ?? ""; }
       if (apply) apply.disabled = !available;
+      const freeze = document.getElementById("player-freeze-start");
+      if (freeze) freeze.disabled = !available;
       if (status) status.innerText = current ? `Live morale: ${current.value}/20` : "Read morale from FM26 to edit.";
     }
 
@@ -167,4 +169,65 @@
         playerMoraleBusy = false;
         renderPlayerMorale();
       }
+    }
+
+    let playerFreezeBusy = false;
+    let playerFreezePoll = null;
+    let playerFreezeRevision = 0;
+
+    async function setPlayerFreeze(enabled) {
+      if (playerFreezeBusy) return false;
+      const status = document.getElementById("player-freeze-status");
+      const current = playerMoraleRead;
+      let request = { method: "DELETE" };
+      if (enabled) {
+        const morale = Number(document.getElementById("player-morale-value")?.value);
+        if (playerMoraleBusy || !state.connected || !current || current.player_id !== state.activePlayer?.id) return false;
+        if (!Number.isInteger(morale) || morale < 1 || morale > 20) {
+          showToast("Enter morale from 1 to 20.", "warning");
+          return false;
+        }
+        if (typeof confirm === "function" && !confirm("Keep writing this player's morale until you stop the freeze?")) return false;
+        request = {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ player_id: current.player_id, player_uid: current.player_uid, morale })
+        };
+      }
+      playerFreezeBusy = true;
+      try {
+        const response = await fetch("/api/player/freeze", request);
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(data.message || "Freeze request failed.");
+        if (status) status.textContent = data.active
+          ? `Morale frozen at ${data.active.morale}/20 for player #${data.active.player_id}.`
+          : "Morale freeze stopped.";
+        if (data.active && playerMoraleRead === current && state.activePlayer?.id === current?.player_id) {
+          playerMoraleRead = { ...current, value: data.active.morale };
+          renderPlayerMorale();
+        }
+        clearTimeout(playerFreezePoll);
+        const revision = ++playerFreezeRevision;
+        if (data.active) playerFreezePoll = setTimeout(() => checkPlayerFreeze(revision), 2000);
+        return true;
+      } catch (error) {
+        showToast(error.message, "error");
+        return false;
+      } finally {
+        playerFreezeBusy = false;
+      }
+    }
+
+    async function checkPlayerFreeze(revision) {
+      if (!playerFreezeBusy) {
+        try {
+          const response = await fetch("/api/player/freeze");
+          const data = await readJson(response);
+          if (response.ok && !data.active && revision === playerFreezeRevision) {
+            const status = document.getElementById("player-freeze-status");
+            if (status) status.textContent = "Morale freeze stopped.";
+            return;
+          }
+        } catch (_) { /* Retry on transient connection failures. */ }
+      }
+      if (revision === playerFreezeRevision) playerFreezePoll = setTimeout(() => checkPlayerFreeze(revision), 2000);
     }

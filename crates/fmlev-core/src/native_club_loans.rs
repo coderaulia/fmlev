@@ -260,7 +260,48 @@ pub fn write_loan_at(
     after.get(loan_index).cloned().ok_or_else(|| invalid("Loan list changed after the write"))
 }
 
+fn clear_loans_at(driver: &LinuxMemoryDriver, club: usize, expected: &[String]) -> Result<usize> {
+    let loans = read_loans_at(driver, club)?;
+    if loans.len() != expected.len() || loans.iter().zip(expected).any(|(loan, address)| {
+        !loan.address.eq_ignore_ascii_case(address)
+    }) {
+        return Err(invalid("The loan list changed since it was read; reload the loans and retry"));
+    }
+    let edit = LoanEdit { clear: true, ..Default::default() };
+    let mut edits = Vec::new();
+    for loan in &loans {
+        let address = usize::from_str_radix(loan.address.trim_start_matches("0x"), 16)
+            .map_err(|_| invalid("Bad loan address"))?;
+        let mut raw = [0u8; RECORD_SIZE];
+        if driver.read_bytes(address, &mut raw)? != RECORD_SIZE {
+            return Err(invalid("Short read of a loan record"));
+        }
+        if decode(loan.index, address, &raw)? != *loan {
+            return Err(invalid("A loan changed during preparation; reload and retry"));
+        }
+        edits.extend(plan_loan_edits(loan, &raw, &edit)?);
+    }
+    if read_loans_at(driver, club)? != loans {
+        return Err(invalid("The loan list changed during preparation; reload and retry"));
+    }
+    if !edits.is_empty() {
+        apply_transaction(driver, &edits)?;
+    }
+    Ok(loans.len())
+}
+
 impl NativeClubRecord {
+    /// Clears the four monetary scalars on every reviewed loan in one transaction.
+    pub fn clear_loan_amounts(&self, driver: &LinuxMemoryDriver, expected: &[String]) -> Result<usize> {
+        self.validate(driver)?;
+        let image = crate::native_rtti::ModuleImage::discover(driver)?
+            .ok_or_else(|| invalid("game_plugin.dll is not mapped"))?;
+        if !image.is_type(driver, self.club, ".?AVCLUB@db@@") {
+            return Err(invalid("Club type could not be verified"));
+        }
+        clear_loans_at(driver, self.club, expected)
+    }
+
     /// Bank loans of this club (read only; unverified against the game's Finances screen).
     pub fn read_loans(&self, driver: &LinuxMemoryDriver) -> Result<Vec<ClubLoan>> {
         self.validate(driver)?;
@@ -318,6 +359,27 @@ mod tests {
 
     fn driver() -> LinuxMemoryDriver {
         LinuxMemoryDriver::new(std::process::id() as i32)
+    }
+
+    #[test]
+    fn bulk_clear_preserves_both_records_and_the_vector() {
+        let f = fake(vec![record(1000, 15, (181, 2030), (1, 2025), 1), record(500, 20, (181, 2031), (1, 2026), 2)]);
+        let driver = driver();
+        let header = driver.read::<[usize; 3]>(f.details + VECTOR_OFFSET).unwrap();
+        let before = read_loans_at(&driver, f.club).unwrap();
+        let addresses: Vec<_> = before.iter().map(|loan| loan.address.clone()).collect();
+        assert!(clear_loans_at(&driver, f.club, &addresses[..1]).is_err());
+        assert_eq!(read_loans_at(&driver, f.club).unwrap(), before);
+        assert_eq!(clear_loans_at(&driver, f.club, &addresses).unwrap(), 2);
+        assert_eq!(clear_loans_at(&driver, f.club, &addresses).unwrap(), 2);
+        let after = read_loans_at(&driver, f.club).unwrap();
+        let expected: Vec<_> = before.into_iter().map(|mut loan| {
+            loan.original_debt = 0;
+            loan.monthly_repayment = 0;
+            loan
+        }).collect();
+        assert_eq!(after, expected);
+        assert_eq!(driver.read::<[usize; 3]>(f.details + VECTOR_OFFSET).unwrap(), header);
     }
 
     #[test]

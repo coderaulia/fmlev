@@ -1,4 +1,5 @@
 mod player_morale;
+pub(crate) mod player_freeze;
 mod player_loan;
 mod welfare;
 mod player_promises;
@@ -67,6 +68,7 @@ pub fn create_router(state: ServerState) -> Router {
         .route("/api/context/select", post(select_context))
         .route("/api/player/update", post(update_player))
         .route("/api/player/morale", post(player_morale::read).put(player_morale::update))
+        .route("/api/player/freeze", get(player_freeze::read).put(player_freeze::start).delete(player_freeze::stop))
         .route("/api/player/welfare", post(welfare::read).put(welfare::update))
         .route("/api/club/welfare", post(welfare::update_squad))
         .route("/api/player/loan", post(player_loan::read).put(player_loan::schedule_return))
@@ -107,6 +109,7 @@ pub fn create_router(state: ServerState) -> Router {
         .route("/api/club/squad-space", post(club_squad_space))
         .route("/api/club/loans", post(read_club_loans))
         .route("/api/club/loans/update", post(update_club_loan))
+        .route("/api/club/loans/clear", post(clear_club_loans))
         .route("/api/club/sponsors", post(read_club_sponsors))
         .route("/api/club/sponsors/update", post(update_club_sponsor))
         .route("/api/club/board", post(read_club_board))
